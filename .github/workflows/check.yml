@@ -26,16 +26,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Install Blood, wasm-opt and lld, and OpenGL without a graphics card for Firefox
+      - name: Install Blood, wasm-opt and lld, and for Firefox a display and OpenGL that need no graphics card
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy clang lld libegl1 libgl1-mesa-dri
+          sudo apt-get install -qy clang lld xvfb libegl1 libgl1-mesa-dri libgl1 libgles2 libglx-mesa0
           tools/install.sh "$RUNNER_TEMP/tools"
           echo "$RUNNER_TEMP/tools/blood" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/tools/binaryen/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch && blood check && blood test
       - run: tools/build.sh web
-      - run: node tools/web-test.mjs chromium firefox
+      - run: xvfb-run -a node tools/web-test.mjs chromium firefox
 
   windows:
     name: Tests, and the example in a window on Windows
