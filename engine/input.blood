@@ -1,0 +1,159 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+/// What the player does: keys, the mouse and a gamepad, the same from every host.
+namespace ichor
+
+/// Buttons of one kind, by number: which are down, and which went down or up since the last frame.
+/// After Bevy's `ButtonInput`.
+pub struct Buttons {
+    priv down: Vec<bool> = []
+    priv pressed: Vec<u16> = []
+    priv released: Vec<u16> = []
+}
+
+pub fn Buttons.press(mut b: Buttons, button: u16) {
+    while b.down.len() <= button.to_u64() { b.down.push(false) }
+    if !b.down[button.to_u64()] { b.pressed.push(button) }
+    b.down[button.to_u64()] = true
+}
+
+pub fn Buttons.release(mut b: Buttons, button: u16) {
+    if b.is_down(button) {
+        b.released.push(button)
+        b.down[button.to_u64()] = false
+    }
+}
+
+pub fn Buttons.is_down(b: Buttons, button: u16) -> bool { button.to_u64() < b.down.len() && b.down[button.to_u64()] }
+pub fn Buttons.just_pressed(b: Buttons, button: u16) -> bool { b.pressed.contains(button) }
+pub fn Buttons.any_pressed(b: Buttons) -> bool { !b.pressed.is_empty() }
+pub fn Buttons.just_released(b: Buttons, button: u16) -> bool { b.released.contains(button) }
+
+/// The window lost the focus: nothing is down any more, as far as anyone can tell.
+pub fn Buttons.release_all(mut b: Buttons) {
+    for i in 0..b.down.len() { b.release(i.to_u16()) }
+}
+
+fn Buttons.next_frame(mut b: Buttons) {
+    b.pressed.clear()
+    b.released.clear()
+}
+
+/// Something that was typed, for menus and text. `key` is the browser's name for it, such as "a",
+/// "Enter" or "ArrowLeft".
+@derive(Eq)
+pub struct Typed { pub key: str, pub ctrl: bool = false, pub shift: bool = false, pub alt: bool = false }
+
+/// A finger on the screen.
+@derive(Copy)
+pub struct Finger {
+    pub id: u32
+    pub x: f32
+    pub y: f32
+    /// Where it touched the screen.
+    pub from_x: f32
+    pub from_y: f32
+    /// It came in this frame, or left in this frame.
+    pub fresh: bool = true
+    pub gone: bool = false
+}
+
+pub struct Input {
+    /// Keys by where they are on the keyboard, numbered as in `ichor.key`.
+    pub keys: Buttons = Buttons {}
+    /// 0 is the left button, 1 the middle one, 2 the right one.
+    pub mouse: Buttons = Buttons {}
+    /// In pixels from the top left corner.
+    pub mouse_x: f32 = 0.0
+    pub mouse_y: f32 = 0.0
+    pub mouse_moved: bool = false
+    pub wheel: f32 = 0.0
+    /// Buttons of the gamepad, numbered as in browsers.
+    pub pad: Buttons = Buttons {}
+    /// The two sticks, x and y each, from -1 to 1.
+    pub sticks: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    pub typed: Vec<Typed> = []
+    /// Fingers don't move the mouse.
+    pub fingers: Vec<Finger> = []
+}
+
+pub fn Input.new() -> Input { Input {} }
+
+/// The key is down.
+pub fn Input.key(input: Input, key: u16) -> bool { input.keys.is_down(key) }
+/// The key went down in this frame.
+pub fn Input.hit(input: Input, key: u16) -> bool { input.keys.just_pressed(key) }
+
+/// A finger touches the screen, moves, or leaves.
+pub fn Input.finger(mut input: Input, id: u32, phase: Phase, x: f32, y: f32) {
+    if phase == .Down {
+        input.fingers.push(Finger { id, x, y, from_x: x, from_y: y })
+        return
+    }
+    for i in 0..input.fingers.len() {
+        if input.fingers[i].id == id && !input.fingers[i].gone {
+            input.fingers[i].x = x
+            input.fingers[i].y = y
+            if phase == .Up { input.fingers[i].gone = true }
+        }
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Phase { Down, Move, Up }
+
+test "two fingers" {
+    let i = Input.new()
+    i.finger(7, .Down, 10.0, 20.0)
+    i.finger(9, .Down, 100.0, 20.0)
+    i.finger(7, .Move, 15.0, 25.0)
+    assert i.fingers.len() == 2 && i.fingers[0].fresh && i.fingers[0].from_x == 10.0 && i.fingers[0].x == 15.0
+    i.next_frame()
+    i.finger(9, .Up, 100.0, 21.0)
+    assert i.fingers[1].gone && !i.fingers[1].fresh
+    i.next_frame()
+    assert i.fingers.len() == 1 && i.fingers[0].id == 7
+}
+
+/// The host calls this after each frame.
+pub fn Input.next_frame(mut input: Input) {
+    input.keys.next_frame()
+    input.mouse.next_frame()
+    input.pad.next_frame()
+    input.typed.clear()
+    input.fingers.retain { f => !f.gone }
+    for i in 0..input.fingers.len() { input.fingers[i].fresh = false }
+    input.wheel = 0.0
+    input.mouse_moved = false
+}
+
+/// The digits on the right of the keyboard as a direction: 8 is up, 9 is up and to the right, and so on.
+pub fn Input.digits(input: Input) -> (f32, f32) {
+    let (x, y): (f32, f32) = (0.0, 0.0)
+    for i in 0..9u16 {
+        if input.key(key.PAD_1 + i) {
+            x += (i % 3).to_f32() - 1.0
+            y += 1.0 - (i / 3).to_f32()
+        }
+    }
+    (x, y)
+}
+
+/// Whether one of those digits was just pressed, which is typed as well.
+pub fn Input.any_digit_pressed(input: Input) -> bool {
+    for i in 0..9u16 { if input.keys.just_pressed(key.PAD_1 + i) { return true } }
+    false
+}
+
+/// Two opposite pairs of keys as a direction: -1, 0 or 1 to the right, and the same down.
+pub fn Input.arrows(input: Input, left: u16, right: u16, up: u16, down: u16) -> (f32, f32) {
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    if input.key(left) { x -= 1.0 }
+    if input.key(right) { x += 1.0 }
+    if input.key(up) { y -= 1.0 }
+    if input.key(down) { y += 1.0 }
+    (x, y)
+}

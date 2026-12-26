@@ -1,0 +1,266 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// What to draw in a frame.
+///
+/// Everything is made of quads: rectangles that a shader fills. A frame is a list of instructions
+/// that a host carries out, in a browser with WebGL 2 and on a desktop with OpenGL ES 3. Shaders
+/// are written in GLSL ES 3.00, which both understand. Coordinates are pixels of whatever is drawn
+/// on, from its top left corner.
+///
+/// ```blood
+/// frame.shader(SPRITE, ichor.SPRITE_SHADER)
+/// frame.target(0, .Some(0x101018ff))
+/// frame.begin(SPRITE, [ATLAS, 0, 0, 0], .Mix)
+/// frame.quad(ichor.Quad { x: 10.0, y: 10.0, w: 16.0, h: 16.0 })
+/// frame.end()
+/// ```
+namespace ichor
+
+/// How a quad goes over what is already there.
+@derive(Copy, Eq)
+pub enum Blend { Off, Mix, Add, Times }
+
+@derive(Copy, Eq)
+pub enum Format {
+    /// Four bytes for each pixel, or one.
+    Rgba, Red
+}
+
+/// One rectangle. A shader gets the corners of the texture part, the colour, and four numbers of
+/// its own; the first turns the quad around its middle, in radians, with [[VERTEX]].
+@derive(Copy)
+pub struct Quad {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    pub u0: f32 = 0.0
+    pub v0: f32 = 0.0
+    pub u1: f32 = 1.0
+    pub v1: f32 = 1.0
+    pub r: f32 = 1.0
+    pub g: f32 = 1.0
+    pub b: f32 = 1.0
+    pub a: f32 = 1.0
+    pub p0: f32 = 0.0
+    pub p1: f32 = 0.0
+    pub p2: f32 = 0.0
+    pub p3: f32 = 0.0
+}
+
+pub fn Quad.tint(q: Quad, rgb: u32, a: f32) -> Quad {
+    let (r, g, b) = rgb_of(rgb)
+    Quad { r, g, b, a, ..q }
+}
+
+/// Red, green and blue from 0 to 1.
+pub fn rgb_of(c: u32) -> (f32, f32, f32) {
+    ((c >> 16 & 255).to_f32() / 255.0, (c >> 8 & 255).to_f32() / 255.0, (c & 255).to_f32() / 255.0)
+}
+
+/// Mixes two colours. 0 is all of the first.
+pub fn mix_rgb(a: u32, b: u32, t: f32) -> u32 { mix_part(a, b, t, 16) | mix_part(a, b, t, 8) | mix_part(a, b, t, 0) }
+
+fn mix_part(a: u32, b: u32, t: f32, shift: u32) -> u32 {
+    let (x, y) = ((a >> shift & 255).to_f32(), (b >> shift & 255).to_f32())
+    (x + (y - x) * t).to_u32() << shift
+}
+
+// The instructions, for hosts. Each is this number and then its arguments, all `u32`.
+/// id, offset and length of the source of a fragment shader in `bytes`
+pub const OP_SHADER: u32 = 1
+/// id, width, height, format (0 is Rgba, 1 is Red), 1 if smooth. Its pixels are all 0.
+pub const OP_TEXTURE: u32 = 2
+/// id, x, y, width, height, offset in `bytes`
+pub const OP_UPLOAD: u32 = 3
+/// id or 0 for the screen, 1 to fill it first, colour as 0xrrggbbaa
+pub const OP_TARGET: u32 = 4
+/// shader, first quad, number of quads, blend, four textures, offset of 64 numbers in `uniforms`
+pub const OP_DRAW: u32 = 5
+/// id, offset in `bytes`, number of samples: 16 bits, one channel, 22050 a second
+pub const OP_SOUND: u32 = 6
+/// id, then volume, pan from -1 to 1, and speed as the bits of an `f32`
+pub const OP_PLAY: u32 = 7
+/// id, then the volume as the bits of an `f32`: goes on until the volume is 0
+pub const OP_LOOP: u32 = 8
+
+pub struct Frame {
+    pub ops: Vec<u32> = []
+    /// Sixteen numbers for each quad, in the order of [[Quad]].
+    pub quads: Vec<f32> = []
+    pub uniforms: Vec<f32> = []
+    pub bytes: std.bytes.Bytes
+    priv open: bool = false
+}
+
+pub fn Frame.new() -> Frame { Frame { bytes: std.bytes.Bytes.new() } }
+
+pub fn Frame.clear(mut f: Frame) {
+    f.ops.clear()
+    f.quads.clear()
+    f.uniforms.clear()
+    f.bytes.clear()
+    f.open = false
+}
+
+fn Frame.words(mut f: Frame, op: u32, args: [u32]) {
+    f.end()
+    f.ops.push(op)
+    for a in args { f.ops.push(a) }
+}
+
+/// Makes a fragment shader. [[VERTEX]] says what it gets.
+pub fn Frame.shader(mut f: Frame, id: u32, source: str) {
+    let at = f.bytes.len()
+    f.bytes.push_str(source)
+    f.words(OP_SHADER, [id, at.to_u32(), source.len().to_u32()])
+}
+
+pub fn Frame.texture(mut f: Frame, id: u32, width: u64, height: u64, format: Format, smooth: bool) {
+    f.words(OP_TEXTURE, [id, width.to_u32(), height.to_u32(), if format == .Red { 1 } else { 0 }, if smooth { 1 } else { 0 }])
+}
+
+/// Changes a part of a texture. The pixels go row by row.
+pub fn Frame.upload(mut f: Frame, id: u32, x: u64, y: u64, width: u64, height: u64, pixels: [u8]) {
+    let at = f.bytes.len()
+    f.bytes.push_bytes(pixels)
+    f.words(OP_UPLOAD, [id, x.to_u32(), y.to_u32(), width.to_u32(), height.to_u32(), at.to_u32()])
+}
+
+/// Changes a whole texture before anything else in this frame is drawn.
+pub fn Frame.first_upload(mut f: Frame, id: u32, width: u64, height: u64, pixels: [u8]) {
+    let at = f.bytes.len()
+    f.bytes.push_bytes(pixels)
+    // Textures and shaders come first, or this one may not be there yet.
+    let place: u64 = 0
+    while place < f.ops.len() && f.ops[place] <= OP_UPLOAD { place += if f.ops[place] == OP_SHADER { 4 } else if f.ops[place] == OP_TEXTURE { 6 } else { 7 } }
+    let words: [u32; 7] = [OP_UPLOAD, id, 0, 0, width.to_u32(), height.to_u32(), at.to_u32()]
+    for i in 0..7 { f.ops.insert(place + i, words[i]) ?? () }
+}
+
+/// Draws on a texture from here on, or on the screen if `id` is 0. `fill` is 0xrrggbbaa.
+pub fn Frame.target(mut f: Frame, id: u32, fill: Option<u32>) {
+    f.words(OP_TARGET, [id, if fill.is_some() { 1 } else { 0 }, fill ?? 0])
+}
+
+/// Starts to draw quads with a shader and up to four textures, `t0` to `t3` in the shader.
+pub fn Frame.begin(mut f: Frame, shader: u32, textures: [u32; 4], blend: Blend) {
+    f.end()
+    f.open = true
+    let b: u32 = match blend { .Off => 0, .Mix => 1, .Add => 2, .Times => 3 }
+    let first = (f.quads.len() / 16).to_u32()
+    for a in [OP_DRAW, shader, first, 0, b, textures[0], textures[1], textures[2], textures[3], f.uniforms.len().to_u32()] { f.ops.push(a) }
+    for _ in 0..64 { f.uniforms.push(0.0) }
+}
+
+/// Sets `u[i]` for the shader that was begun. `u[0]` belongs to the host.
+pub fn Frame.set(mut f: Frame, i: u64, x: f32, y: f32, z: f32, w: f32) {
+    let at = f.uniforms.len() - 64 + i * 4
+    f.uniforms[at] = x
+    f.uniforms[at + 1] = y
+    f.uniforms[at + 2] = z
+    f.uniforms[at + 3] = w
+}
+
+pub fn Frame.quad(mut f: Frame, q: Quad) {
+    for v in [q.x, q.y, q.w, q.h, q.u0, q.v0, q.u1, q.v1, q.r, q.g, q.b, q.a, q.p0, q.p1, q.p2, q.p3] { f.quads.push(v) }
+}
+
+/// Ends what [[Frame.begin]] began. Everything else does this too.
+pub fn Frame.end(mut f: Frame) {
+    if !f.open { return }
+    f.open = false
+    let at = f.ops.len() - 10
+    f.ops[at + 3] = (f.quads.len() / 16).to_u32() - f.ops[at + 2]
+}
+
+pub fn Frame.sound(mut f: Frame, id: u32, samples: [f32]) {
+    if f.bytes.len() % 2 == 1 { f.bytes.push_byte(0) }
+    let at = f.bytes.len()
+    for s in samples {
+        let v = if s > 1.0 { 1.0 } else if s < -1.0 { -1.0 } else { s }
+        let n = ((v + 1.0) * 32767.0 + 32769.0).to_u32()
+        f.bytes.push_byte((n & 255).to_u8())
+        f.bytes.push_byte((n >> 8 & 255).to_u8())
+    }
+    f.words(OP_SOUND, [id, at.to_u32(), samples.len.to_u32()])
+}
+
+pub fn Frame.play(mut f: Frame, id: u32, volume: f32, pan: f32, speed: f32) {
+    f.words(OP_PLAY, [id, volume.to_bits(), pan.to_bits(), speed.to_bits()])
+}
+
+pub fn Frame.loop_sound(mut f: Frame, id: u32, volume: f32) { f.words(OP_LOOP, [id, volume.to_bits()]) }
+
+/// What comes before every fragment shader. `u[0]` has the size of what is drawn on.
+pub const HEADER: str = "#version 300 es
+precision highp float;
+precision highp int;
+uniform vec4 u[16];
+"
+
+/// The vertex shader of all quads. A fragment shader gets `uv` in the texture, `at` from 0 to 1 in
+/// the quad, `color`, and the four numbers `p`.
+pub const VERTEX: str = "layout(location=0) in vec4 a0;
+layout(location=1) in vec4 a1;
+layout(location=2) in vec4 a2;
+layout(location=3) in vec4 a3;
+out vec2 uv;
+out vec2 at;
+out vec4 color;
+flat out vec4 p;
+void main() {
+    vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+    vec2 d = (c - 0.5) * a0.zw;
+    float s = sin(a3.x), k = cos(a3.x);
+    vec2 pos = a0.xy + a0.zw * 0.5 + vec2(d.x * k - d.y * s, d.x * s + d.y * k);
+    gl_Position = vec4((pos / u[0].xy * 2.0 - 1.0) * vec2(1.0, u[0].z), 0.0, 1.0);
+    uv = mix(a1.xy, a1.zw, c);
+    at = c;
+    color = a2;
+    p = a3;
+}
+"
+
+pub const FRAGMENT: str = "in vec2 uv;
+in vec2 at;
+in vec4 color;
+flat in vec4 p;
+uniform sampler2D t0;
+uniform sampler2D t1;
+uniform sampler2D t2;
+uniform sampler2D t3;
+out vec4 o;
+"
+
+/// Pictures out of an atlas. `p.y` whitens them, from 0 to 1.
+pub const SPRITE_SHADER: str = "void main() {
+    vec4 c = texture(t0, uv);
+    if (c.a < 0.02) discard;
+    o = vec4(mix(c.rgb * color.rgb, vec3(1.0), p.y), c.a * color.a);
+}
+"
+
+/// Plain rectangles.
+pub const FILL_SHADER: str = "void main() { o = color; }
+"
+
+/// Soft round spots.
+pub const GLOW_SHADER: str = "void main() {
+    float d = length(at - 0.5) * 2.0;
+    float f = max(0.0, 1.0 - d);
+    o = vec4(color.rgb, color.a * f * f);
+}
+"
+
+/// Letters on a background: `p.y` is its colour as one number, and `p.w` how much of it there is.
+pub const TEXT_SHADER: str = "void main() {
+    float ink = texture(t0, uv).r * color.a;
+    float a = ink + p.w * (1.0 - ink);
+    if (a < 0.004) discard;
+    int c = int(p.y);
+    vec3 paper = vec3(c >> 16 & 255, c >> 8 & 255, c & 255) / 255.0;
+    o = vec4((color.rgb * ink + paper * p.w * (1.0 - ink)) / a, a);
+}
+"

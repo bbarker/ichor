@@ -1,0 +1,111 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+/// Messages, states and timers: how the parts of a game talk to each other over time.
+namespace ichor
+
+/// Messages of one kind. Each reader has a [[Cursor]] of its own and sees every message once.
+/// A message is kept until the second [[Messages.update]] after it was written, so a reader
+/// that runs once per frame misses none, wherever it is in the order. After Bevy's `Messages`.
+pub struct Messages<T> {
+    priv old: Vec<T> = []
+    priv new: Vec<T> = []
+    /// How many were dropped so far.
+    priv gone: u64 = 0
+}
+
+/// How far a reader has read.
+@derive(Copy, Eq)
+pub struct Cursor { priv next: u64 = 0 }
+
+/// Begins with the oldest message that is still there.
+pub fn Cursor.new() -> Cursor { Cursor {} }
+
+pub fn Messages.new<T>() -> Messages<T> { Messages<T> {} }
+
+pub fn Messages.write<T>(mut m: Messages<T>, move message: T) { m.new.push(move message) }
+
+/// Call this once per frame.
+pub fn Messages.update<T: std.Storable>(mut m: Messages<T>) {
+    m.gone += m.old.len()
+    m.old = std.mem.replace(mut m.new, [])
+}
+
+/// The messages that this reader has not seen, oldest first.
+pub fn Messages.read<T: std.Clone>(m: Messages<T>, mut cursor: Cursor) -> Vec<T> {
+    let out: Vec<T> = []
+    let end = m.gone + m.old.len() + m.new.len()
+    let from = if cursor.next > m.gone { cursor.next - m.gone } else { 0 }
+    for i in from..end - m.gone {
+        out.push(if i < m.old.len() { m.old[i].clone() } else { m.new[i - m.old.len()].clone() })
+    }
+    cursor.next = end
+    out
+}
+
+/// Which of a few states something is in, such as a title screen, a floor or a menu. A change
+/// takes effect at the next [[State.turn]], so everything in a frame agrees on the state.
+pub struct State<S> {
+    pub now: S
+    priv next: Option<S> = .None
+}
+
+pub fn State.new<S: std.Clone>(move start: S) -> State<S> { State { now: move start } }
+
+pub fn State.set<S>(mut s: State<S>, move next: S) { s.next = .Some(move next) }
+
+/// Goes over to the state that was set. Returns the one that was left, if any.
+pub fn State.turn<S: std.Clone + std.Storable>(mut s: State<S>) -> Option<S> {
+    let .Some(next) = std.mem.replace(mut s.next, .None) else { return .None }
+    .Some(std.mem.replace(mut s.now, move next))
+}
+
+/// Goes off after `every` seconds, again and again.
+@derive(Copy)
+pub struct Timer { pub every: f32, pub left: f32 }
+
+pub fn Timer.new(every: f32) -> Timer { Timer { every, left: every } }
+
+/// Lets time pass. Returns whether the timer went off.
+pub fn Timer.tick(mut t: Timer, dt: f32) -> bool {
+    t.left -= dt
+    if t.left > 0.0 { return false }
+    t.left += t.every
+    if t.left < 0.0 { t.left = 0.0 }
+    true
+}
+
+/// The game's clock: steps of the same length, however fast the screen is redrawn.
+///
+/// There are 64 steps in a second and not 60, for the reason that Bevy gives: at 60, a screen that
+/// is also redrawn 60 times a second gets two steps in one frame and none in the next.
+@derive(Copy)
+pub struct Clock {
+    /// Time that has passed but is not in a step yet, in seconds.
+    priv over: f64 = 0.0
+    pub steps: u64 = 0
+    pub paused: bool = false
+}
+
+pub const STEPS: u64 = 64
+pub const STEP: f32 = 0.015625
+
+/// Lets time pass. After a long pause, such as a hidden page, at most a quarter of a second counts.
+pub fn Clock.advance(mut c: Clock, seconds: f64) {
+    if c.paused { return }
+    c.over += if seconds < 0.0 { 0.0 } else if seconds > 0.25 { 0.25 } else { seconds }
+}
+
+pub fn Clock.new() -> Clock { Clock {} }
+
+/// Whether another step is due. Call it until it says no.
+pub fn Clock.step(mut c: Clock) -> bool {
+    if c.over < 0.015625 { return false }
+    c.over -= 0.015625
+    c.steps += 1
+    true
+}
+
+/// How far the time is between the last step and the next, from 0 to 1, for drawing in between.
+pub fn Clock.between(c: Clock) -> f32 { (c.over / 0.015625).to_f32() }

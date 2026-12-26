@@ -1,0 +1,19 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Runs an app of `ichor` in a window, with SDL 3 and OpenGL ES 3. There is no C code here.
+///
+/// Windows has no OpenGL ES of its own. There it comes from ANGLE, which draws with Direct3D;
+/// `windows.ps1` fetches ANGLE and SDL.
+Package {
+    name: "ichor.desktop"
+    version: "0.1.0"
+    deps: [Dep { name: "ichor" }]
+    caps: [.Stdio, .Clock, .Fs, .Env]
+    ffi: Ffi {
+        symbols: ["SDL_*", "gl*"]
+        linux: Link { libs: ["SDL3", "GLESv2"] }
+        // With user32, Blood says in the program that it can do sharp displays.
+        windows: Link { libs: ["SDL3", "libGLESv2.dll", "user32"] }
+    }
+}

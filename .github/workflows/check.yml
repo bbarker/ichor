@@ -1,0 +1,69 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Tests, and the example in browsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CHROMIUM: google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Blood, wasm-opt and lld
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang lld
+          tools/install.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools/blood" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/tools/binaryen/bin" >> "$GITHUB_PATH"
+      - run: blood check && blood test
+      - run: tools/build.sh web
+      - run: node tools/web-test.mjs chromium firefox
+
+  windows:
+    name: Tests, and the example in a window on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep the ends of lines as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/windows
+      - run: blood test
+      - name: Build the example
+        run: |
+          New-Item -ItemType Directory -Force build\moths | Out-Null
+          blood build moths.desktop.main --opt 3 -o build\moths\moths.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:ICHOR\windows.ps1" -NoConsole build\moths\moths.exe
+          Copy-Item -Recurse "$env:ICHOR\bin\*" build\moths
+          Get-ChildItem build\moths
+      - name: Play it
+        run: example\desktop\test.ps1 build\moths\moths.exe build\pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: moths-windows
+          path: |
+            build/moths
+            build/pictures

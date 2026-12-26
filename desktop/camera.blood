@@ -1,0 +1,36 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Pictures without a window that anyone sees, for tests and for programs that play.
+namespace ichor.desktop
+
+pub struct Camera {
+    window: u64
+    painter: Painter
+    width: i32
+    height: i32
+}
+
+/// Gets ready to take pictures of this size. Fails with the reason if this computer can't.
+pub fn Camera.open(width: i32, height: i32) -> std.Result<Camera, str> needs { Sdl, Gl } {
+    prepare()
+    // So that no window opens. On Windows it is a window that stays hidden.
+    if !(std.os.target() is .Windows) { let _ = Sdl.set_hint(c"SDL_VIDEO_DRIVER", c"offscreen") }
+    if !Sdl.init(0x20) { return .Err("cannot draw here: ${std.ffi.CStr.to_str(Sdl.error()) ?? "?"}") }
+    for a in ATTRIBUTES { let _ = Sdl.set_attribute(a.0, a.1) }
+    let window = Sdl.window(c"camera", width, height, 0x2 | 0x8)
+    let context = if window == 0 { 0 } else { Sdl.context(window) }
+    if context == 0 { return .Err("cannot draw with OpenGL ES 3: ${std.ffi.CStr.to_str(Sdl.error()) ?? "?"}") }
+    let c = Camera { window, painter: Painter { window: (width, height) }, width, height }
+    c.painter.start()
+    .Ok(move c)
+}
+
+/// Draws a frame and returns it as a PNG file.
+pub fn Camera.take(mut c: Camera, frame: ichor.Frame) -> std.Result<Vec<u8>, str> needs { Sdl, Gl } {
+    c.painter.show(frame)
+    if c.painter.trouble != "" { return .Err(c.painter.trouble.clone()) }
+    let file = ichor.png(c.width.to_u64(), c.height.to_u64(), c.painter.read())
+    let _ = Sdl.swap(c.window)
+    .Ok(move file)
+}

@@ -1,0 +1,11 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Moths in a window.
+Package {
+    name: "moths.desktop"
+    version: "0.1.0"
+    entry: "moths.desktop.main"
+    deps: [Dep { name: "ichor" }, Dep { name: "ichor.desktop", allow_ffi: true, caps: [.Stdio, .Clock, .Fs, .Env] }, Dep { name: "moths" }]
+    caps: [.Stdio, .Clock, .Fs, .Env]
+}

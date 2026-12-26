@@ -1,0 +1,424 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// The window, its input, its sounds and its files.
+///
+/// ```blood
+/// pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+///     let game = Game.new()
+///     provide { ichor.desktop.Sdl, ichor.desktop.Gl } {
+///         ichor.desktop.run(mut game, ichor.desktop.Options { title: c"Game", name: "game" })
+///     }
+/// }
+/// ```
+///
+/// Every program made with this can be played by a script, without anyone at the keys:
+/// `game --script FILE --size 1280x720`. The lines of the script are `wait FRAMES`, `down KEY`,
+/// `up KEY`, `tap KEY`, `type TEXT`, `mouse X Y`, `press`, `release`, `click`, `shot FILE.png` and
+/// `quit`. A frame then always takes 1/60 of a second, so every run is the same. `--open FILE` gives
+/// the program a text, and `--saves DIR` is where it keeps things.
+namespace ichor.desktop
+
+pub struct Options {
+    pub title: std.ffi.CStr
+    /// What the program is saved under, in the user's directory for such things.
+    pub name: str
+    pub width: i32 = 1280
+    pub height: i32 = 720
+}
+
+/// OpenGL ES 3.0 with two buffers.
+const ATTRIBUTES: [(i32, i32); 4] = [(17, 3), (18, 0), (20, 4), (5, 1)]
+
+/// A sound that is playing.
+struct Voice { id: u32, at: f32, speed: f32, left: f32, right: f32, loops: bool, want: f32, now: f32 }
+
+struct Host {
+    window: u64
+    painter: Painter
+    stage: ichor.Stage
+    sounds: Map<u32, Vec<f32>>
+    voices: Vec<Voice>
+    audio: u64
+    dir: str
+    script: Vec<str>
+    line: u64
+    pause: u64
+    tapped: Vec<u16>
+    typing: bool
+}
+
+const NAMES: [(str, u16); 43] = [
+    ("Enter", 40), ("Escape", 41), ("Backspace", 42), ("Tab", 43), ("Home", 74), ("PageUp", 75), ("Delete", 76), ("End", 77),
+    ("PageDown", 78), ("ArrowRight", 79), ("ArrowLeft", 80), ("ArrowDown", 81), ("ArrowUp", 82), ("Insert", 73), ("Control", 224),
+    ("Shift", 225), ("Alt", 226), ("F1", 58), ("F2", 59), ("F3", 60), ("F4", 61), ("F5", 62), ("F6", 63), ("F7", 64), ("F8", 65),
+    ("F9", 66), ("F10", 67), ("F11", 68), ("F12", 69), ("Space", 44), ("Minus", 45), ("Equal", 46), ("Comma", 54), ("Period", 55),
+    ("Numpad1", 89), ("Numpad2", 90), ("Numpad3", 91), ("Numpad4", 92), ("Numpad5", 93), ("Numpad6", 94), ("Numpad7", 95), ("Numpad8", 96), ("Numpad9", 97),
+]
+
+/// The code of a key from its name, or from its letter or digit.
+fn code_of(name: str) -> u16 {
+    for n in NAMES { if n.0 == name { return n.1 } }
+    if name.len() == 1 {
+        let c = name.byte(0).to_u16()
+        if c >= 97 && c <= 122 { return c - 93 }
+        if c >= 65 && c <= 90 { return c - 61 }
+        if c >= 49 && c <= 57 { return c - 19 }
+        if c == 48 { return 39 }
+    }
+    0
+}
+
+/// The name that a browser gives to a key which types nothing.
+fn name_of(code: u16) -> Option<str> {
+    for i in 0..29 { if NAMES[i].1 == code { return .Some(NAMES[i].0.clone()) } }
+    if code == 88 { .Some("Enter") } else if code == 229 { .Some("Shift") } else if code == 228 { .Some("Control") } else { .None }
+}
+
+fn value_of(args: [str], name: str) -> Option<str> {
+    for i in 0..args.len { if args[i] == name && i + 1 < args.len { return .Some(args[i + 1].clone()) } }
+    .None
+}
+
+/// Where a program of this name keeps things: in `%APPDATA%` on Windows, and in `$$XDG_DATA_HOME` or
+/// `~/.local/share` elsewhere.
+pub fn saves_of(name: str) -> str needs { std.sys.Env } {
+    if std.os.target() is .Windows { return "${std.sys.Env.var("APPDATA") ?? "."}/$name" }
+    let data = std.sys.Env.var("XDG_DATA_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.local/share"
+    "$data/$name"
+}
+
+/// What SDL has to know before anything else.
+fn prepare() needs { Sdl } {
+    // On Windows, the driver of the graphics card may have no OpenGL ES. ANGLE is always there.
+    if std.os.target() is .Windows { let _ = Sdl.set_hint(c"SDL_OPENGL_ES_DRIVER", c"1") }
+}
+
+/// Says why the program ends. A program for Windows may have no console, so there it is a message box.
+fn complain(options: Options, scripted: bool, what: str) needs { Sdl, std.sys.Stdio } {
+    std.sys.Stdio.eprintln(what)
+    if scripted || !(std.os.target() is .Windows) { return }
+    let raw: [u8] = what
+    let at = Sdl.alloc(raw.len + 1)
+    let _ = Sdl.copy_in(at, raw, raw.len)
+    let _ = Sdl.copy_in(at + raw.len, [0], 1)
+    let _ = Sdl.message(0x10, options.title, at, 0)
+    Sdl.free(at)
+}
+
+/// Opens a window and runs an app until it is done or the window is closed. Returns 0, or 1 if
+/// there is no way to draw here.
+pub fn run<A: ichor.App>(mut app: A, options: Options) -> u8
+    needs { Sdl, Gl, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio }
+{
+    let args = std.os.args()
+    let (width, height) = (options.width, options.height)
+    if value_of(args, "--size") is .Some(size) {
+        let parts = size.split("x")
+        width = (std.num.parse_u64(parts[0]) ?? 1280).to_i32()
+        if parts.len() > 1 { height = (std.num.parse_u64(parts[1]) ?? 720).to_i32() }
+    }
+    let script: Vec<str> = []
+    let scripted = false
+    if value_of(args, "--script") is .Some(file) {
+        scripted = true
+        match (try std.sys.Fs.read_text(file)).ok() {
+            .Some(text) => for l in text.split("\n") { script.push(l.clone()) },
+            .None => {
+                std.sys.Stdio.eprintln("cannot read $file")
+                return 1
+            }
+        }
+    }
+    // Pictures, and sounds and gamepads if there are any.
+    prepare()
+    if !Sdl.init(0x20) {
+        complain(options, scripted, "cannot open a window: ${std.ffi.CStr.to_str(Sdl.error()) ?? "?"}")
+        return 1
+    }
+    let _ = Sdl.init(0x2000)
+    for a in ATTRIBUTES { let _ = Sdl.set_attribute(a.0, a.1) }
+    // OpenGL, resizable, all the pixels of the display.
+    let window = Sdl.window(options.title, width, height, 0x2 | 0x20 | 0x2000)
+    let context = if window == 0 { 0 } else { Sdl.context(window) }
+    if context == 0 {
+        complain(options, scripted, "cannot draw with OpenGL ES 3: ${std.ffi.CStr.to_str(Sdl.error()) ?? "?"}")
+        return 1
+    }
+    let _ = Sdl.swap_interval(if scripted { 0 } else { 1 })
+    let _ = Sdl.start_text(window)
+    let audio: u64 = 0
+    if !scripted && Sdl.init(0x10) {
+        audio = Sdl.open_audio(0xffff_ffff, [0x8120, 2, 44100], 0, 0)
+        if audio != 0 { let _ = Sdl.resume_audio(audio) }
+    }
+    let dir = value_of(args, "--saves") ?? saves_of(options.name)
+    let h = Host {
+        window, painter: Painter {}, stage: ichor.Stage.new(), sounds: Map.new(), voices: [], audio, dir: move dir, script: move script,
+        line: 0, pause: 0, tapped: [], typing: false,
+    }
+    h.painter.start()
+    h.load()
+    if value_of(args, "--open") is .Some(file) {
+        h.stage.opened = (try std.sys.Fs.read_text(file)).ok()
+        if h.stage.opened.is_none() {
+            std.sys.Stdio.eprintln("cannot read $file")
+            return 1
+        }
+    }
+    if !scripted { h.stage.chance = std.sys.Clock.wall().ns.to_u64() }
+    let last = std.sys.Clock.now()
+    loop {
+        let (w, t): ([i32; 1], [i32; 1]) = ([0], [0])
+        let _ = Sdl.size_in_pixels(window, mut w, mut t)
+        h.painter.window = (w[0], t[0])
+        h.stage.width = w[0].to_f32()
+        h.stage.height = t[0].to_f32()
+        if !h.events() { break }
+        if scripted && !h.play_script() { break }
+        let now = std.sys.Clock.now()
+        let dt = if scripted { 0.016666666666666666f64 } else { (now - last).to_f64() / 1000000000.0 }
+        last = now
+        h.stage.saves.clear()
+        h.stage.run(mut app, if dt > 0.25 { 0.25 } else { dt })
+        h.painter.show(h.stage.frame)
+        if h.painter.trouble != "" {
+            complain(options, scripted, h.painter.trouble)
+            return 1
+        }
+        h.listen()
+        h.store()
+        let _ = Sdl.swap(window)
+        if h.stage.quit { break }
+    }
+    Sdl.quit()
+    0
+}
+
+fn half(b: [u8], at: u64) -> i32 { std.bytes.load_u32_le(b, at).to_i32() }
+fn float(b: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(b, at)) }
+
+/// Takes what happened. Returns false if the window was closed.
+fn Host.events(mut h: Host) -> bool needs { Sdl } {
+    let e: [u8; 128] = [0; 128]
+    let scale = Sdl.pixel_density(h.window)
+    while Sdl.poll(mut e) {
+        let kind = std.bytes.load_u32_le(e, 0)
+        match kind {
+            0x100 => return false,
+            0x20f => h.stage.hear(.Away),
+            0x300 | 0x301 => {
+                let code = half(e, 24).to_u16()
+                let mods = e[32].to_u32()
+                if kind == 0x301 { h.stage.hear(.Up(code)) } else {
+                    if e[37] == 0 { h.stage.hear(.Down(code)) }
+                    let ctrl = mods & 0xc0 != 0
+                    let key = name_of(code)
+                    // With Ctrl held down, letters type nothing by themselves.
+                    if key.is_none() && ctrl && code >= 4 && code <= 29 {
+                        let letter = ""
+                        letter.push_scalar((code + 93).to_u32())
+                        key = .Some(move letter)
+                    }
+                    if key is .Some(k) { h.stage.hear(.Type(ichor.Typed { key: k.clone(), ctrl, shift: mods & 3 != 0 })) }
+                    if code == 68 {
+                        h.typing = !h.typing
+                        let _ = Sdl.set_fullscreen(h.window, h.typing)
+                    }
+                }
+            }
+            0x303 => {
+                let text: [u8; 64] = [0; 64]
+                let n = Sdl.copy_text(mut text, std.bytes.load_u64_le(e, 24), 64)
+                if n < 64 { h.stage.hear(.Type(ichor.Typed { key: std.text.from_utf8_lossy(text[0..n]) })) }
+            }
+            0x400 => h.stage.hear(.Mouse(float(e, 28) * scale, float(e, 32) * scale)),
+            0x401 | 0x402 => {
+                h.stage.hear(.Mouse(float(e, 28) * scale, float(e, 32) * scale))
+                // SDL counts from 1, and has the middle before the right one, as browsers do.
+                let b = e[24].to_u16() - 1
+                h.stage.hear(if kind == 0x401 { .MouseDown(b) } else { .MouseUp(b) })
+            }
+            0x403 => h.stage.hear(.Wheel(float(e, 28))),
+            0x650 => {
+                let v = (std.bytes.load_u32_le(e, 24) & 0xffff).to_f32()
+                if v > 32767.0 { v -= 65536.0 }
+                v /= 32768.0
+                h.stage.hear(.Stick(e[20].to_u64(), if v.abs() < 0.15 { 0.0 } else { v }))
+            }
+            0x651 => h.stage.hear(.PadDown(pad_of(e[20]))),
+            0x652 => h.stage.hear(.PadUp(pad_of(e[20]))),
+            0x653 => { let _ = Sdl.open_gamepad(std.bytes.load_u32_le(e, 16)) }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// The number that a browser gives to a button of a gamepad.
+fn pad_of(b: u8) -> u16 {
+    let order: [u16; 15] = [0, 1, 2, 3, 8, 16, 9, 10, 11, 4, 5, 12, 13, 14, 15]
+    if b < 15 { order[b.to_u64()] } else { 17 }
+}
+
+/// Goes on with the script for one frame. Returns false at its end.
+fn Host.play_script(mut h: Host) -> bool needs { Gl, std.sys.Fs, std.sys.Stdio } {
+    for code in h.tapped.clone() { h.stage.hear(.Up(code)) }
+    h.tapped.clear()
+    if h.pause > 0 {
+        h.pause -= 1
+        return true
+    }
+    while h.line < h.script.len() {
+        let line = h.script[h.line].trim()
+        h.line += 1
+        if line.is_empty() || line.starts_with("#") { continue }
+        let at = line.find(" ") ?? line.len()
+        let what: str = line[..at].clone()
+        let rest: str = if at < line.len() { line[at + 1..].trim().clone() } else { "" }
+        match what {
+            "wait" => {
+                let n = std.num.parse_u64(rest) ?? 1
+                h.pause = if n > 1 { n - 1 } else { 0 }
+                return true
+            }
+            "down" => h.press(rest),
+            "up" => h.stage.hear(.Up(code_of(rest))),
+            "tap" => {
+                h.press(rest)
+                h.tapped.push(code_of(rest))
+                return true
+            }
+            "type" => for c in rest.chars() {
+                let one = ""
+                one.push_scalar(c)
+                h.stage.hear(.Type(ichor.Typed { key: move one }))
+            },
+            "mouse" => {
+                let parts = rest.split(" ")
+                if parts.len() == 2 { h.stage.hear(.Mouse((std.num.parse_f64(parts[0]) ?? 0.0).to_f32(), (std.num.parse_f64(parts[1]) ?? 0.0).to_f32())) }
+            }
+            "press" => h.stage.hear(.MouseDown(0)),
+            "release" => h.stage.hear(.MouseUp(0)),
+            "click" => {
+                h.stage.hear(.MouseDown(0))
+                h.script.insert(h.line, "release") ?? ()
+                return true
+            }
+            "shot" => {
+                let file = ichor.png(h.painter.window.0.to_u64(), h.painter.window.1.to_u64(), h.painter.read())
+                let done = try std.sys.Fs.write(rest, file)
+                if done is .Err(_) { std.sys.Stdio.eprintln("cannot write $rest") }
+            }
+            "quit" => return false,
+            _ => std.sys.Stdio.eprintln("the script has no line called $what"),
+        }
+    }
+    false
+}
+
+fn Host.press(mut h: Host, name: str) {
+    h.stage.hear(.Down(code_of(name)))
+    h.stage.hear(.Type(ichor.Typed { key: if name == "Space" { " " } else { name.clone() } }))
+}
+
+// ---- Sounds ------------------------------------------------------------------------------------
+
+fn Host.listen(mut h: Host) needs { Sdl } {
+    let i: u64 = 0
+    let f = h.stage.frame.ops.clone()
+    while i < f.len() {
+        let op = f[i]
+        if op == ichor.OP_SOUND {
+            let at = f[i + 2].to_u64()
+            let samples: Vec<f32> = []
+            for k in 0..f[i + 3].to_u64() {
+                let n = h.stage.frame.bytes.view_range(at + k * 2, at + k * 2 + 2)
+                let v = (n[0].to_u32() | n[1].to_u32() << 8).to_f32()
+                samples.push((if v > 32767.0 { v - 65536.0 } else { v }) / 32768.0)
+            }
+            let _ = h.sounds.insert(f[i + 1], move samples)
+        } else if op == ichor.OP_PLAY {
+            let volume = std.f32.from_bits(f[i + 2])
+            let pan = std.f32.from_bits(f[i + 3])
+            let left = volume * (if pan > 0.0 { 1.0 - pan } else { 1.0 })
+            let right = volume * (if pan < 0.0 { 1.0 + pan } else { 1.0 })
+            if h.voices.len() < 48 { h.voices.push(Voice { id: f[i + 1], at: 0.0, speed: std.f32.from_bits(f[i + 4]) * 0.5, left, right, loops: false, want: 1.0, now: 1.0 }) }
+        } else if op == ichor.OP_LOOP {
+            let volume = std.f32.from_bits(f[i + 2])
+            let found = false
+            for k in 0..h.voices.len() { if h.voices[k].loops && h.voices[k].id == f[i + 1] {
+                h.voices[k].want = volume
+                found = true
+            } }
+            if !found { h.voices.push(Voice { id: f[i + 1], at: 0.0, speed: 0.5, left: 1.0, right: 1.0, loops: true, want: volume, now: 0.0 }) }
+        }
+        i += match op {
+            1 | 4 | 6 => 4,
+            2 => 6,
+            3 => 7,
+            5 => 10,
+            7 => 5,
+            _ => 3,
+        }
+    }
+    if h.audio == 0 {
+        h.voices.clear()
+        return
+    }
+    // Keep about 60 ms ready.
+    let ready = Sdl.queued_audio(h.audio).to_u64() / 8
+    if ready < 2646 { h.mix(2646 - ready) }
+}
+
+fn Host.mix(mut h: Host, frames: u64) needs { Sdl } {
+    let out: Vec<f32> = Vec.with_capacity(frames * 2)
+    for _ in 0..frames * 2 { out.push(0.0) }
+    for k in 0..h.voices.len() {
+        let v = h.voices[k].clone()
+        if (try h.sounds.get(v.id)).ok() is .Some(s) {
+            let n = s.len().to_f32()
+            for i in 0..frames {
+                if v.at + 1.0 >= n {
+                    if !v.loops { break }
+                    v.at -= n - 1.0
+                }
+                let j = v.at.to_u64()
+                let part = v.at - v.at.floor()
+                let a = s[j] + (s[j + 1] - s[j]) * part
+                v.now += (v.want - v.now) * 0.0001
+                out[i * 2] += a * v.left * v.now
+                out[i * 2 + 1] += a * v.right * v.now
+                v.at += v.speed
+            }
+            if !v.loops && v.at + 1.0 >= n { v.left = -1.0 }
+        }
+        h.voices[k] = v
+    }
+    h.voices.retain { v => v.left >= 0.0 }
+    for i in 0..out.len() { out[i] = if out[i] > 1.0 { 1.0 } else if out[i] < -1.0 { -1.0 } else { out[i] } }
+    let _ = Sdl.put_audio(h.audio, out, (out.len() * 4).to_i32())
+}
+
+// ---- Files -------------------------------------------------------------------------------------
+
+fn Host.load(mut h: Host) needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.list(h.dir)).ok() ?? []
+    for f in found {
+        if f.name.ends_with(".json") {
+            if (try std.sys.Fs.read_text("${h.dir}/${f.name}")).ok() is .Some(text) {
+                let _ = h.stage.saved.insert(f.name[..f.name.len() - 5].clone(), text.clone())
+            }
+        }
+    }
+}
+
+fn Host.store(mut h: Host) needs { std.sys.Fs, std.sys.Stdio } {
+    for one in h.stage.saves {
+        let _ = try std.sys.Fs.make_dir_all(h.dir)
+        let raw: [u8] = one.1
+        // The old file stays as it is until the new one is complete.
+        let done = try std.sys.Fs.write_atomic("${h.dir}/${one.0}.json", raw)
+        if done is .Err(_) { std.sys.Stdio.eprintln("cannot save in ${h.dir}") }
+    }
+}

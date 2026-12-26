@@ -1,0 +1,42 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# For the workflows of games, too:
+#     - uses: bbarker/ichor/.github/actions/windows@REV
+name: Get ready for ichor.desktop on Windows
+description: >
+  Installs Blood, SDL 3 and ANGLE on a Windows machine of GitHub. Afterwards `blood` is on the path,
+  %ICHOR%\bin has what goes next to a program, and %ICHOR%\windows.ps1 is the script from `desktop/`.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        BLOOD: 0.0.22
+        BLOOD_SHA256: 52292dd17861f8f33edab7b8f395e52487d184c5da01c6e2392d2cb2132cfbff
+        HERE: ${{ github.action_path }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $zip = "$env:RUNNER_TEMP\blood.zip"
+        Invoke-WebRequest -Uri "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD/blood-$env:BLOOD-windows-x86_64.zip" -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 5
+        $found = (Get-FileHash $zip -Algorithm SHA256).Hash
+        if ($found -ne $env:BLOOD_SHA256) { throw "Blood's archive has changed: its SHA-256 is $found" }
+        Expand-Archive $zip "$env:RUNNER_TEMP\blood"
+        Remove-Item $zip
+        $blood = Get-ChildItem "$env:RUNNER_TEMP\blood" -Recurse -Filter blood.exe | Select-Object -First 1
+        $blood.DirectoryName | Out-File $env:GITHUB_PATH -Append
+        & $blood.FullName --version
+
+        $desktop = (Resolve-Path "$env:HERE\..\..\..\desktop").Path
+        $to = "$env:RUNNER_TEMP\ichor"
+        & "$desktop\windows.ps1" -Libraries $to
+        Copy-Item -Recurse "$desktop\windows.ps1", "$desktop\licenses" $to
+        "ICHOR=$to" | Out-File $env:GITHUB_ENV -Append
+
+        # Where Visual Studio and the Windows SDK have their libraries, and ours after them.
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        $lib = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>&1 && set LIB" | Where-Object { $_ -like 'LIB=*' }
+        if (-not $lib) { throw 'Visual Studio did not say where its libraries are' }
+        "$($lib.TrimEnd(';'));$to\lib" | Out-File $env:GITHUB_ENV -Append

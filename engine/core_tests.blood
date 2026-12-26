@@ -1,0 +1,122 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+namespace ichor
+
+struct Spot { x: i64, name: str }
+
+test "an entity is not mistaken for a later one in the same row" {
+    let ids = Entities.new()
+    let a = ids.spawn()
+    let b = ids.spawn()
+    assert ids.despawn(a)
+    assert !ids.despawn(a)
+    let c = ids.spawn()
+    assert !ids.alive(a) && ids.alive(b) && ids.alive(c)
+    assert a != c
+    assert ids.len() == 2
+    assert !ids.alive(NOBODY)
+}
+
+test "a store keeps the parts of living entities together" {
+    let ids = Entities.new()
+    let spots: Store<Spot> = Store.new()
+    let all: Vec<Entity> = []
+    for i in 0..5 {
+        let e = ids.spawn()
+        all.push(e)
+        spots.put(e, Spot { x: i.to_i64(), name: "s$i" })
+    }
+    assert spots.remove(all[1])
+    assert !spots.has(all[1]) && spots.len() == 4
+    assert spots.get(all[4]).unwrap_or(Spot { x: 0, name: "" }).name == "s4"
+    let _ = ids.despawn(all[0])
+    let _ = ids.despawn(all[4])
+    spots.sweep(ids)
+    assert spots.len() == 2
+    for i in 0..spots.len() { spots.all[i].x += 10 }
+    assert spots.get(all[2]).unwrap_or(Spot { x: 0, name: "" }).x == 12
+    assert spots.get(all[3]).unwrap_or(Spot { x: 0, name: "" }).x == 13
+}
+
+test "a part of a dead entity is not given to the next one in its row" {
+    let ids = Entities.new()
+    let spots: Store<Spot> = Store.new()
+    let a = ids.spawn()
+    spots.put(a, Spot { x: 1, name: "a" })
+    let _ = ids.despawn(a)
+    let b = ids.spawn()
+    assert !spots.has(b)
+    spots.put(b, Spot { x: 2, name: "b" })
+    assert !spots.has(a) && spots.has(b) && spots.len() == 1
+}
+
+test "every reader sees each message once" {
+    let m: Messages<u64> = Messages.new()
+    let one: Cursor = Cursor {}
+    let two: Cursor = Cursor {}
+    m.write(1)
+    assert m.read(mut one) == [1]
+    m.write(2)
+    m.update()
+    assert m.read(mut one) == [2]
+    assert m.read(mut two) == [1, 2]
+    m.write(3)
+    m.update()
+    m.update()
+    m.write(4)
+    // Message 3 was there for a whole frame, and `two` did not look.
+    assert m.read(mut two) == [4]
+    assert m.read(mut two).is_empty()
+}
+
+test "a state changes at the end of the frame" {
+    let s = State.new("title")
+    s.set("floor")
+    assert s.now == "title"
+    assert s.turn() == .Some("title")
+    assert s.now == "floor" && s.turn() == .None
+}
+
+test "the clock makes steps of the same length" {
+    let c = Clock {}
+    let steps: u64 = 0
+    for _ in 0..60 {
+        c.advance(1.0 / 60.0)
+        while c.step() { steps += 1 }
+    }
+    assert steps == 63 || steps == 64
+    c.advance(100.0)
+    let more: u64 = 0
+    while c.step() { more += 1 }
+    assert more <= 17
+}
+
+test "random numbers are those of PCG32" {
+    let r = Rng.new(42)
+    assert r.next() == 0xa15c02b7 && r.next() == 0x7b47f409 && r.next() == 0xba1d3330
+    for _ in 0..1000 {
+        let u = r.unit()
+        assert u >= 0.0 && u < 1.0
+        let n = r.range(-2, 2)
+        assert n >= -2 && n <= 2
+    }
+    let counts: Vec<u64> = [0, 0, 0]
+    for _ in 0..1000 { counts[r.weighted([1, 0, 3])] += 1 }
+    assert counts[1] == 0 && counts[2] > 2 * counts[0]
+}
+
+test "a button is only just pressed for one frame" {
+    let input = Input.new()
+    input.keys.press(ichor.key.W)
+    input.keys.press(ichor.key.W)
+    assert input.hit(ichor.key.W) && input.key(ichor.key.W)
+    input.next_frame()
+    assert !input.hit(ichor.key.W) && input.key(ichor.key.W)
+    input.keys.press(ichor.key.D)
+    assert input.arrows(ichor.key.A, ichor.key.D, ichor.key.W, ichor.key.S) == (1.0, -1.0)
+    input.keys.release_all()
+    assert input.keys.just_released(ichor.key.W) && !input.key(ichor.key.D)
+    assert ichor.key.of_code("ArrowUp") == ichor.key.UP
+}

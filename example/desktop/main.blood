@@ -1,0 +1,11 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+namespace moths.desktop
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let game = moths.Moths.new()
+    provide { ichor.desktop.Sdl, ichor.desktop.Gl } {
+        ichor.desktop.run(mut game, ichor.desktop.Options { title: c"Moths", name: "ichor-moths", width: 960, height: 540 })
+    }
+}

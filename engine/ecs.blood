@@ -1,0 +1,138 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+/// Entities and their parts, after Bevy's ECS.
+///
+/// Bevy finds a component's storage by its type while the program runs. Here a game's world is a
+/// struct with one [[ichor.Store]] for each kind of part, so the compiler finds it instead:
+///
+/// ```blood
+/// struct World { ids: ichor.Entities, places: ichor.Store<Place>, foes: ichor.Store<Foe> }
+///
+/// let rat = world.ids.spawn()
+/// world.places.put(rat, Place { x: 3.0, y: 4.0 })
+/// for i in 0..world.places.len() { world.places.all[i].x += 1.0 }
+/// ```
+///
+/// The parts of one kind lie side by side in `all`, and `of` says whose each one is.
+namespace ichor
+
+/// Stands for one thing in the game. It is never used again for another, even when the thing is
+/// gone, so it is safe to keep.
+@derive(Copy, Eq, Hash)
+pub struct Entity {
+    priv row: u32
+    /// Odd while the entity lives. Goes up at each birth and each death in this row.
+    priv life: u32
+}
+
+/// An entity that never lived.
+pub const NOBODY: Entity = Entity { row: 0, life: 0 }
+
+/// Gives out entities and knows which are alive.
+pub struct Entities {
+    priv lives: Vec<u32> = []
+    priv free: Vec<u32> = []
+    priv living: u64 = 0
+}
+
+pub fn Entities.new() -> Entities { Entities {} }
+
+pub fn Entities.spawn(mut ids: Entities) -> Entity {
+    ids.living += 1
+    if (try ids.free.pop()).ok() is .Some(row) {
+        ids.lives[row.to_u64()] += 1
+        return Entity { row, life: ids.lives[row.to_u64()] }
+    }
+    ids.lives.push(1)
+    Entity { row: (ids.lives.len() - 1).to_u32(), life: 1 }
+}
+
+/// Its parts stay in their stores until those are swept. Returns whether it was alive.
+pub fn Entities.despawn(mut ids: Entities, e: Entity) -> bool {
+    if !ids.alive(e) { return false }
+    ids.lives[e.row.to_u64()] += 1
+    ids.free.push(e.row)
+    ids.living -= 1
+    true
+}
+
+pub fn Entities.alive(ids: Entities, e: Entity) -> bool {
+    e.life & 1 == 1 && e.row.to_u64() < ids.lives.len() && ids.lives[e.row.to_u64()] == e.life
+}
+
+/// How many are alive.
+pub fn Entities.len(ids: Entities) -> u64 { ids.living }
+
+/// All parts of one kind: a sparse set, as Bevy calls it.
+pub struct Store<T> {
+    /// For each row of [[Entities]], where its part is in `all`, plus 1; 0 if it has none.
+    priv spots: Vec<u32> = []
+    pub of: Vec<Entity> = []
+    pub all: Vec<T> = []
+}
+
+pub fn Store.new<T>() -> Store<T> { Store<T> {} }
+
+pub fn Store.len<T>(s: Store<T>) -> u64 { s.all.len() }
+
+/// Where the entity's part is in `all`.
+pub fn Store.at<T>(s: Store<T>, e: Entity) -> Option<u64> {
+    let row = e.row.to_u64()
+    if row >= s.spots.len() || s.spots[row] == 0 { return .None }
+    let i = (s.spots[row] - 1).to_u64()
+    if s.of[i] == e { .Some(i) } else { .None }
+}
+
+pub fn Store.has<T>(s: Store<T>, e: Entity) -> bool { s.at(e).is_some() }
+
+/// A copy of the entity's part.
+pub fn Store.get<T: std.Clone>(s: Store<T>, e: Entity) -> Option<T> {
+    match s.at(e) { .Some(i) => .Some(s.all[i].clone()), .None => .None }
+}
+
+/// Gives the entity this part, in place of the one it had.
+pub fn Store.put<T>(mut s: Store<T>, e: Entity, move part: T) {
+    if s.at(e) is .Some(i) {
+        s.all[i] = move part
+        return
+    }
+    let row = e.row.to_u64()
+    while s.spots.len() <= row { s.spots.push(0) }
+    if s.spots[row] != 0 { s.drop_at((s.spots[row] - 1).to_u64()) }
+    s.of.push(e)
+    s.all.push(move part)
+    s.spots[row] = s.all.len().to_u32()
+}
+
+/// Takes the part away from the entity. The last part moves into its place.
+pub fn Store.remove<T>(mut s: Store<T>, e: Entity) -> bool {
+    let .Some(i) = s.at(e) else { return false }
+    s.drop_at(i)
+    true
+}
+
+fn Store.drop_at<T>(mut s: Store<T>, i: u64) {
+    let last = s.all.len() - 1
+    s.spots[s.of[i].row.to_u64()] = 0
+    if i != last {
+        s.spots[s.of[last].row.to_u64()] = (i + 1).to_u32()
+    }
+    let _ = try s.of.swap_remove(i)
+    let _ = try s.all.swap_remove(i)
+}
+
+/// Removes the parts of everything that is no longer alive.
+pub fn Store.sweep<T>(mut s: Store<T>, ids: Entities) {
+    let i: u64 = 0
+    while i < s.all.len() {
+        if ids.alive(s.of[i]) { i += 1 } else { s.drop_at(i) }
+    }
+}
+
+pub fn Store.clear<T>(mut s: Store<T>) {
+    s.spots.clear()
+    s.of.clear()
+    s.all.clear()
+}

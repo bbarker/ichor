@@ -1,0 +1,12 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "concur"
+      url: "https://github.com/bbarker/concur-blood.git"
+      version: "0.1.0"
+      commit: "cac4484c38d20aff77ef5a1ea7cad06b6230f817"
+      hash: "blake3:a68ee5b761ccc8693d78fffd22e59531226245e44f0239282549ae9b11b281fe"
+      path: "concur"
+    }
+  ]
+}

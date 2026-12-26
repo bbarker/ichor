@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Moths</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #090a16; color: #d8d4e8; font: 16px/1.5 ui-monospace, monospace; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #word { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; }
+</style>
+<canvas aria-label="Moths, a game about a lantern" tabindex="0"></canvas>
+<p id="word" role="status">Loading ...</p>
+<script type="module">
+  import { start } from "./ichor.js";
+  const word = document.getElementById("word"), canvas = document.querySelector("canvas");
+  const asked = new URLSearchParams(location.search);
+  // Tests look at the picture after it was drawn.
+  if (asked.has("keep")) canvas.dataset.keep = "yes";
+  try {
+    window.game = await start(canvas, "./moths.wasm", { prefix: "moths.", chance: Number(asked.get("chance") ?? 0) });
+    word.remove();
+    canvas.focus();
+  } catch (error) {
+    console.error(error);
+    word.textContent = `This did not work: ${error.message}. It needs a browser with WebGL 2 and WebAssembly.`;
+  }
+</script>
+</html>

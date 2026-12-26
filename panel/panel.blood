@@ -1,0 +1,139 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Draws a Concur page with the letters of the engine, in front of everything else.
+///
+/// The page is laid out for a grid of letters, as in a terminal. Pictures with a size are left to
+/// whoever calls this: they come back as [[Icon]]s.
+namespace ichor.panel
+
+/// A picture of the page, and where it goes on the window, in pixels.
+pub struct Icon {
+    pub src: str
+    pub x: f32
+    pub y: f32
+    pub width: f32
+    pub height: f32
+}
+
+/// How a page lies on the window.
+@derive(Copy)
+pub struct Grid {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// Pixels of the window for one of the font.
+    pub scale: f32 = 1.0
+    pub columns: u64 = 80
+    pub rows: u64 = 24
+}
+
+const W: f32 = 8.0
+const H: f32 = 16.0
+
+/// The largest letters with which this many columns and rows still fit.
+pub fn Grid.fit(width: f32, height: f32, columns: u64, rows: u64) -> Grid {
+    let (sx, sy) = (width / (columns.to_f32() * W), height / (rows.to_f32() * H))
+    let scale = (if sx < sy { sx } else { sy }).floor()
+    if scale < 1.0 { scale = 1.0 }
+    let (nx, ny) = ((width / (W * scale)).floor(), (height / (H * scale)).floor())
+    if nx < 1.0 { nx = 1.0 }
+    if ny < 1.0 { ny = 1.0 }
+    Grid { x: ((width - nx * W * scale) / 2.0).floor(), y: ((height - ny * H * scale) / 2.0).floor(), scale, columns: nx.to_u64(), rows: ny.to_u64() }
+}
+
+/// The cell under a pixel.
+pub fn Grid.cell_at(g: Grid, x: f32, y: f32) -> Option<(u64, u64)> {
+    if x < g.x || y < g.y { return .None }
+    let (cx, cy) = (((x - g.x) / (W * g.scale)).to_u64(), ((y - g.y) / (H * g.scale)).to_u64())
+    if cx < g.columns && cy < g.rows { .Some((cx, cy)) } else { .None }
+}
+
+const PALETTE: [u32; 16] = [
+    0x14121c, 0xe0504a, 0x7cc152, 0xe8c547, 0x5b8fd6, 0xc877da, 0x5fc4c0, 0xc8c4d4,
+    0x6d6880, 0xff7a6e, 0x9be08a, 0xffe27a, 0x8ab6f0, 0xe0a0ee, 0x9be8e4, 0xffffff,
+]
+
+fn rgb(color: u32, otherwise: u32) -> u32 { if color == 0 { otherwise } else if color < 17 { PALETTE[(color - 1).to_u64()] } else { color & 0xffffff } }
+
+/// Whether all of a picture can be seen. The others are shown as what they are called.
+fn whole(mut screen: concur.Screen, p: concur.Picture) -> bool {
+    if p.y < 0 { return false }
+    for y in p.y.to_u64()..p.y.to_u64() + p.height { for x in p.x..p.x + p.width { if !screen.shows(p, x, y) { return false } } }
+    true
+}
+
+/// Draws the page. `shader` is [[ichor.TEXT_SHADER]], and `texture` has the font.
+pub fn draw(mut screen: concur.Screen, font: ichor.Font, mut frame: ichor.Frame, shader: u32, texture: u32, g: Grid, mut icons: Vec<Icon>) {
+    icons.clear()
+    screen.resize(g.columns, g.rows)
+    screen.draw()
+    // The cells that are left free: from and to, across and down.
+    let free: Vec<(u64, u64, u64, u64)> = []
+    for p in screen.pictures() {
+        if !whole(mut screen, p) { continue }
+        let y = p.y.to_u64()
+        free.push((p.x, p.x + p.width, y, y + p.height))
+        icons.push(Icon {
+            src: p.src.clone(), x: g.x + p.x.to_f32() * W * g.scale, y: g.y + y.to_f32() * H * g.scale,
+            width: p.width.to_f32() * W * g.scale, height: p.height.to_f32() * H * g.scale,
+        })
+    }
+    frame.begin(shader, [texture, 0, 0, 0], .Mix)
+    let blank = concur.Cell.new(32, concur.PLAIN)
+    for y in 0..g.rows {
+        let before = false
+        let next = screen.cell(0, y)
+        for x in 0..g.columns {
+            let now = next
+            next = screen.cell(x + 1, y)
+            // A single gap belongs to the words on both sides.
+            if now.is_none() && !(before && next.is_some()) {
+                before = false
+                continue
+            }
+            before = now.is_some()
+            let cell = now ?? blank
+            let bits = cell.paint.bits
+            let ink = rgb(cell.paint.fg, 0xf0ecf8)
+            let paper = rgb(cell.paint.bg, 0x0c0a14)
+            let solid: f32 = if cell.paint.bg == 0 { 0.5 } else { 0.94 }
+            if bits & concur.REVERSE != 0 {
+                let was = ink
+                ink = if cell.paint.bg == 0 { 0x14121c } else { paper }
+                paper = was
+                solid = 1.0
+            }
+            if bits & concur.DIM != 0 { ink = ichor.mix_rgb(ink, paper, 0.4) }
+            let (px, py) = (g.x + x.to_f32() * W * g.scale, g.y + y.to_f32() * H * g.scale)
+            let code = if cell.glyph == 0 { 32 } else { cell.glyph }
+            for f in free { if x >= f.0 && x < f.1 && y >= f.2 && y < f.3 { code = 32 } }
+            frame.quad(font.letter(code, px, py, g.scale, ink, .Some(paper), solid))
+            if bits & concur.BOLD != 0 && code != 32 && code < 0x2500 { frame.quad(font.letter(code, px + (g.scale / 2.0).ceil(), py, g.scale, ink, .None, 0.0)) }
+            if bits & concur.UNDERLINE != 0 { frame.quad(font.letter('_', px, py, g.scale, ink, .None, 0.0)) }
+        }
+    }
+    // The cursor in a field, as the left half of a cell.
+    if screen.caret() is .Some(at) { if at.0 < g.columns && at.1 < g.rows { frame.quad(font.letter(0x258E, g.x + at.0.to_f32() * W * g.scale, g.y + at.1.to_f32() * H * g.scale, g.scale, 0xffd66a, .None, 0.0)) } }
+}
+
+priv fn two_pictures(mut ui: concur.Ui) -> Option<()> {
+    ui.div { d =>
+        d.img { d => d.src("a"); d.alt("A"); d.style("width: 2ch; height: 1em") }
+        d.text("between")
+        d.img { d => d.src("b"); d.alt("B"); d.style("width: 2ch; height: 1em") }
+        d.div { d =>
+            d.style("position: fixed; top: 0; left: 10; width: 5")
+            d.text("menu")
+        }
+    }
+}
+
+test "a picture is left to the caller, unless something is in front of a part of it" {
+    let screen = concur.Screen.open(two_pictures, 20, 3)
+    let icons: Vec<Icon> = []
+    let frame = ichor.Frame.new()
+    draw(mut screen, ichor.Font.new(), mut frame, 1, 1, Grid { x: 4.0, y: 2.0, scale: 2.0, columns: 20, rows: 3 }, mut icons)
+    assert screen.pictures().len() == 2
+    assert icons.len() == 1 && icons[0].src == "a"
+    assert icons[0].x == 4.0 && icons[0].y == 2.0 && icons[0].width == 32.0 && icons[0].height == 32.0
+}

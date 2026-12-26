@@ -1,0 +1,164 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Text and pictures, and the textures they are in.
+namespace ichor
+
+/// A place in an atlas, in pixels.
+@derive(Copy)
+pub struct Sprite { pub x: u16, pub y: u16, pub w: u16, pub h: u16 }
+
+/// Puts pictures of different sizes into one texture, on shelves from the top.
+pub struct Atlas {
+    pub width: u64
+    pub height: u64
+    pub pixels: Vec<u8>
+    priv x: u64 = 0
+    priv y: u64 = 0
+    priv shelf: u64 = 0
+}
+
+pub fn Atlas.new(width: u64, height: u64) -> Atlas { Atlas { width, height, pixels: blank_bytes(width * height * 4) } }
+
+fn blank_bytes(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(n)
+    for _ in 0..n { out.push(0) }
+    out
+}
+
+/// Adds a picture, of four bytes for each pixel.
+pub fn Atlas.add(mut a: Atlas, w: u64, h: u64, pixels: [u8]) -> Sprite {
+    // One pixel around each keeps neighbours out.
+    if a.x + w + 1 > a.width {
+        a.x = 0
+        a.y += a.shelf
+        a.shelf = 0
+    }
+    if h + 1 > a.shelf { a.shelf = h + 1 }
+    assert a.y + h <= a.height
+    let at = Sprite { x: a.x.to_u16(), y: a.y.to_u16(), w: w.to_u16(), h: h.to_u16() }
+    for row in 0..h { for i in 0..w * 4 { a.pixels[((a.y + row) * a.width + a.x) * 4 + i] = pixels[(row * w) * 4 + i] } }
+    a.x += w + 1
+    at
+}
+
+/// A picture as text: one letter for each pixel, and `.` or a space for nothing. `palette` has a
+/// letter and `#rrggbb` for each colour, as in `"k#101018 w#ffffff"`. If a line has a `|` in it,
+/// the rest of the picture is the mirror image of what comes before.
+pub fn Atlas.art(mut a: Atlas, palette: str, picture: str) -> Sprite {
+    let colors: [u32; 128] = [0; 128]
+    for part in palette.split(" ") {
+        if part.len() == 8 { colors[part.byte(0).to_u64()] = 0xff00_0000 | (std.num.parse_u64_radix(part[2..8], 16) ?? 0).to_u32() }
+    }
+    let lines: Vec<Vec<u8>> = []
+    let w: u64 = 0
+    for line in picture.split("\n") {
+        if line.is_empty() { continue }
+        let row: Vec<u8> = []
+        for i in 0..line.len() {
+            if line.byte(i) == '|' {
+                for k in 0..i { row.push(line.byte(i - 1 - k)) }
+                break
+            }
+            row.push(line.byte(i))
+        }
+        if row.len() > w { w = row.len() }
+        lines.push(move row)
+    }
+    let pixels: Vec<u8> = []
+    for line in lines {
+        for x in 0..w {
+            let c = if x < line.len() { colors[(line[x] & 127).to_u64()] } else { 0 }
+            for shift in [16u32, 8, 0, 24] { pixels.push((c >> shift & 255).to_u8()) }
+        }
+    }
+    a.add(w, lines.len(), pixels)
+}
+
+/// The quad that shows a sprite with its top left corner at a point.
+pub fn Atlas.show(a: Atlas, s: Sprite, x: f32, y: f32, scale: f32) -> Quad {
+    let (w, h) = (a.width.to_f32(), a.height.to_f32())
+    Quad {
+        x, y, w: s.w.to_f32() * scale, h: s.h.to_f32() * scale,
+        u0: s.x.to_f32() / w, v0: s.y.to_f32() / h, u1: (s.x + s.w).to_f32() / w, v1: (s.y + s.h).to_f32() / h,
+    }
+}
+
+/// The same, seen in a mirror.
+pub fn Quad.flipped(q: Quad) -> Quad { Quad { u0: q.u1, u1: q.u0, ..q } }
+
+// ---- Letters -----------------------------------------------------------------------------------
+
+/// Letters are 8 pixels wide and 16 high.
+pub const LETTER_W: u64 = 8
+pub const LETTER_H: u64 = 16
+const PER_ROW: u64 = 32
+
+/// Where each letter is in the font's texture, which has one byte for each pixel.
+pub struct Font {
+    pub width: u64
+    pub height: u64
+    pub pixels: Vec<u8>
+    /// The place of each code up to 0x27ff, or 0, which is a blank.
+    priv places: Vec<u16>
+}
+
+pub fn Font.new() -> Font {
+    let count = LETTERS.len() + 256 + 1
+    let rows = (count + PER_ROW - 1) / PER_ROW
+    let width = PER_ROW * LETTER_W
+    let height = rows * LETTER_H
+    let pixels: Vec<u8> = blank_bytes(width * height)
+    let places: Vec<u16> = Vec.with_capacity(0x2900)
+    for _ in 0..0x2900 { places.push(0) }
+    for i in 0..LETTERS.len() {
+        let l = LETTERS[i]
+        let code = std.num.parse_u64_radix(l[0..4], 16) ?? 32
+        let place = i + 1
+        places[code] = place.to_u16()
+        for y in 0..LETTER_H {
+            let bits = std.num.parse_u64_radix(l[4 + y * 2..6 + y * 2], 16) ?? 0
+            for x in 0..LETTER_W { if bits >> (7 - x) & 1 == 1 { pixels[spot_in(place, x, y, width)] = 255 } }
+        }
+    }
+    // Braille is made of dots, so there is no need to store it.
+    for dots in 0..256u64 {
+        let place = LETTERS.len() + 1 + dots
+        places[0x2800 + dots] = place.to_u16()
+        let order: [(u64, u64); 8] = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)]
+        for i in 0..8 {
+            if dots >> i & 1 == 1 {
+                let (cx, cy) = order[i]
+                for y in 0..3 { for x in 0..3 { pixels[spot_in(place, cx * 4 + x, cy * 4 + y, width)] = 255 } }
+            }
+        }
+    }
+    Font { width, height, pixels: move pixels, places: move places }
+}
+
+fn spot_in(place: u64, x: u64, y: u64, width: u64) -> u64 { (place / PER_ROW * LETTER_H + y) * width + place % PER_ROW * LETTER_W + x }
+
+/// The quad for one letter and its background, for [[TEXT_SHADER]].
+pub fn Font.letter(f: Font, code: u32, x: f32, y: f32, scale: f32, ink: u32, paper: Option<u32>, paper_a: f32) -> Quad {
+    let place = if code < 0x2900 { f.places[code.to_u64()].to_u64() } else { 0 }
+    let (u, v) = ((place % PER_ROW).to_f32() / PER_ROW.to_f32(), (place / PER_ROW * LETTER_H).to_f32() / f.height.to_f32())
+    let (r, g, b) = rgb_of(ink)
+    Quad {
+        x, y, w: LETTER_W.to_f32() * scale, h: LETTER_H.to_f32() * scale,
+        u0: u, v0: v, u1: u + 1.0 / PER_ROW.to_f32(), v1: v + LETTER_H.to_f32() / f.height.to_f32(),
+        r, g, b, p1: (paper ?? 0).to_f32(), p3: if paper.is_some() { paper_a } else { 0.0 },
+    }
+}
+
+/// Writes a line of text. Returns how wide it is.
+pub fn Font.write(f: Font, mut frame: Frame, text: str, x: f32, y: f32, scale: f32, ink: u32, a: f32) -> f32 {
+    let at = x
+    for c in text.chars() {
+        if c != 32 {
+            let q = f.letter(c, at, y, scale, ink, .None, 0.0)
+            frame.quad(Quad { a, ..q })
+        }
+        at += LETTER_W.to_f32() * scale
+    }
+    at - x
+}

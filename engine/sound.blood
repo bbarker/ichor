@@ -1,0 +1,103 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// Sounds made from nothing: an oscillator or noise, with a slide, wobble, filter and envelope.
+/// Hosts get finished samples, so a sound is the same everywhere.
+namespace ichor
+
+pub const RATE: f32 = 22050.0
+
+@derive(Copy, Eq)
+pub enum Wave { Sine, Triangle, Saw, Square, Noise }
+
+pub struct Tone {
+    pub wave: Wave = .Sine
+    /// Pitch at the start and at the end, in Hz.
+    pub from: f32 = 440.0
+    pub to: f32 = 440.0
+    pub seconds: f32 = 0.2
+    /// Seconds that it takes to swell. It dies away from there.
+    pub swell: f32 = 0.005
+    pub volume: f32 = 0.5
+    /// When it starts.
+    pub after: f32 = 0.0
+    /// The pitch goes up and down this many times a second, by this share.
+    pub wobble: f32 = 0.0
+    pub wobble_by: f32 = 0.0
+    /// Takes away what is above this pitch, at the start and at the end. 0 is off.
+    pub dull: f32 = 0.0
+    pub dull_to: f32 = 0.0
+    /// 1 fades in a straight line, and more drops faster.
+    pub fade: f32 = 2.0
+}
+
+/// A sine wave, for `x` in turns.
+fn wave_at(w: Wave, x: f32) -> f32 {
+    let t = x - x.floor()
+    match w {
+        .Sine => {
+            // Bhaskara's approximation, which is close enough to hear no difference.
+            let h = if t < 0.5 { t * 2.0 } else { t * 2.0 - 1.0 }
+            let y = 16.0 * h * (1.0 - h) / (5.0 - 4.0 * h * (1.0 - h))
+            if t < 0.5 { y } else { -y }
+        }
+        .Triangle => if t < 0.5 { 4.0 * t - 1.0 } else { 3.0 - 4.0 * t },
+        .Saw => 2.0 * t - 1.0,
+        .Square => if t < 0.5 { 0.6 } else { -0.6 },
+        .Noise => 0.0,
+    }
+}
+
+/// Mixes tones into samples.
+pub fn synth(tones: [Tone]) -> Vec<f32> {
+    let long: f32 = 0.0
+    for t in tones { if t.after + t.seconds > long { long = t.after + t.seconds } }
+    let out: Vec<f32> = []
+    for _ in 0..(long * RATE).to_u64() + 1 { out.push(0.0) }
+    let r = Rng.new(5)
+    for t in tones {
+        let n = (t.seconds * RATE).to_u64()
+        let start = (t.after * RATE).to_u64()
+        let turns: f32 = 0.0
+        let low: f32 = 0.0
+        let hold: f32 = 0.0
+        for i in 0..n {
+            let k = i.to_f32() / n.to_f32()
+            let at = i.to_f32() / RATE
+            let pitch = t.from + (t.to - t.from) * k
+            if t.wobble > 0.0 { pitch *= 1.0 + t.wobble_by * wave_at(.Sine, at * t.wobble) }
+            let before = turns.floor()
+            turns += pitch / RATE
+            let v = if t.wave == .Noise {
+                // Noise with a pitch holds each value for a while.
+                if turns.floor() != before { hold = r.unit() * 2.0 - 1.0 }
+                hold
+            } else { wave_at(t.wave, turns) }
+            if t.dull > 0.0 {
+                let cut = t.dull + (t.dull_to - t.dull) * k
+                let g = cut * 6.2832 / RATE
+                low += (v - low) * (if g > 1.0 { 1.0 } else { g })
+                v = low
+            }
+            let left = 1.0 - k
+            let env = left
+            if t.fade >= 2.0 { env *= left }
+            if t.fade >= 3.0 { env *= left }
+            if at < t.swell { env *= at / t.swell }
+            out[start + i] += v * env * t.volume
+        }
+    }
+    // Tones that add up to more than a loudspeaker can do make all of it quieter.
+    let most: f32 = 0.0
+    for v in out { if v.abs() > most { most = v.abs() } }
+    if most > 0.95 { for i in 0..out.len() { out[i] *= 0.95 / most } }
+    out
+}
+
+test "a sound lasts as long as its tones and stays in bounds" {
+    let s = synth([Tone { seconds: 0.1 }, Tone { wave: .Noise, from: 8000.0, seconds: 0.1, after: 0.1, dull: 900.0, dull_to: 100.0 }])
+    assert s.len() == 4411 || s.len() == 4410
+    let most: f32 = 0.0
+    for v in s { if v.abs() > most { most = v.abs() } }
+    assert most > 0.3 && most <= 0.5
+}

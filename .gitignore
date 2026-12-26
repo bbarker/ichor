@@ -1,0 +1,4 @@
+/build/
+.blood/
+node_modules/
+/result

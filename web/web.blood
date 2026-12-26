@@ -1,0 +1,148 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// The part of the browser host that is written in Blood. An app exports one function:
+///
+/// ```blood
+/// @export("ichor")
+/// pub fn entry(op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
+///     ichor.web.serve<Game>({ => Game.new() }, op, handle, data, mut out)
+/// }
+/// ```
+namespace ichor.web
+
+struct Live<A> { app: A, stage: ichor.Stage }
+
+/// Does what the page asks for. `op` is one of:
+///
+/// | op | meaning                                                                    |
+/// |----|----------------------------------------------------------------------------|
+/// | 0  | start; `data` has a random number and what was saved; returns the handle   |
+/// | 1  | run a frame with the input in `data`; returns how many bytes there are     |
+/// | 2  | copy the frame into `out`                                                  |
+/// | 3  | the page has lost its textures                                             |
+pub fn serve<A: ichor.App + std.Storable>(make: () -> A, op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
+    if op == 0 {
+        let stage = ichor.Stage.new()
+        stage.web = true
+        let r = Reader { data, at: 0 }
+        stage.chance = r.word().to_u64() << 32 | r.word().to_u64()
+        while r.at < data.len {
+            let key = r.text()
+            let value = r.text()
+            let _ = stage.saved.insert(key, value)
+        }
+        return std.hot.box_new<Live<A>>(Live { app: make(), stage: move stage })
+    }
+    let .Some(live) = std.hot.try_box_take<Live<A>>(handle) else { return 0 }
+    let result: u64 = 0
+    if op == 1 {
+        live.stage.saves.clear()
+        let r = Reader { data, at: 0 }
+        live.stage.width = r.number()
+        live.stage.height = r.number()
+        let dt = r.number().to_f64()
+        while r.at < data.len { if r.heard() is .Some(h) { live.stage.hear(move h) } }
+        live.stage.run(mut live.app, dt)
+        result = size_of(live.stage)
+    } else if op == 2 {
+        write(live.stage, mut out)
+    } else if op == 3 { live.stage.fresh = true }
+    std.hot.box_put<Live<A>>(handle, move live)
+    result
+}
+
+struct Reader { data: [u8], at: u64 }
+
+fn Reader.word(mut r: Reader) -> u32 {
+    let w = std.bytes.load_u32_le(r.data, r.at)
+    r.at += 4
+    w
+}
+
+fn Reader.number(mut r: Reader) -> f32 { std.f32.from_bits(r.word()) }
+
+/// A length and then the text, filled up to a multiple of four.
+fn Reader.text(mut r: Reader) -> str {
+    let n = r.word().to_u64()
+    let s = std.text.from_utf8_lossy(r.data[r.at..r.at + n])
+    r.at += (n + 3) / 4 * 4
+    s
+}
+
+fn Reader.heard(mut r: Reader) -> Option<ichor.Heard> {
+    let kind = r.word()
+    .Some(match kind {
+        1 => .Down(r.word().to_u16()),
+        2 => .Up(r.word().to_u16()),
+        3 => {
+            let mods = r.word()
+            let key = r.text()
+            .Type(ichor.Typed { key: move key, ctrl: mods & 1 != 0, shift: mods & 2 != 0, alt: mods & 4 != 0 })
+        }
+        4 => {
+            let x = r.number()
+            let y = r.number()
+            .Mouse(x, y)
+        }
+        5 => .MouseDown(r.word().to_u16()),
+        6 => .MouseUp(r.word().to_u16()),
+        7 => .Wheel(r.number()),
+        8 => .PadDown(r.word().to_u16()),
+        9 => .PadUp(r.word().to_u16()),
+        10 => {
+            let i = r.word().to_u64()
+            let v = r.number()
+            .Stick(i, v)
+        }
+        11 => {
+            let id = r.word()
+            let phase: ichor.Phase = match r.word() { 0 => .Down, 1 => .Move, _ => .Up }
+            let x = r.number()
+            let y = r.number()
+            .Finger(id, phase, x, y)
+        }
+        12 => .Away,
+        _ => return .None,
+    })
+}
+
+/// The numbers of instructions, numbers for quads, uniforms, bytes and saved texts, and then those.
+fn size_of(s: ichor.Stage) -> u64 {
+    let n = 20 + (s.frame.ops.len() + s.frame.quads.len() + s.frame.uniforms.len()) * 4 + (s.frame.bytes.len() + 3) / 4 * 4
+    for one in s.saves { n += 8 + (one.0.len() + 3) / 4 * 4 + (one.1.len() + 3) / 4 * 4 }
+    n
+}
+
+fn write(s: ichor.Stage, mut out: [u8]) {
+    let at: u64 = 0
+    for n in [s.frame.ops.len(), s.frame.quads.len(), s.frame.uniforms.len(), s.frame.bytes.len(), s.saves.len()] {
+        std.bytes.store_u32_le_slice(mut out, at, n.to_u32())
+        at += 4
+    }
+    for w in s.frame.ops {
+        std.bytes.store_u32_le_slice(mut out, at, w)
+        at += 4
+    }
+    for v in s.frame.quads {
+        std.bytes.store_u32_le_slice(mut out, at, v.to_bits())
+        at += 4
+    }
+    for v in s.frame.uniforms {
+        std.bytes.store_u32_le_slice(mut out, at, v.to_bits())
+        at += 4
+    }
+    let n = s.frame.bytes.len()
+    if n > 0 { let _ = std.slice.copy_bytes(mut out[at..at + n], s.frame.bytes) }
+    at += (n + 3) / 4 * 4
+    for one in s.saves {
+        write_text(one.0, mut out, mut at)
+        write_text(one.1, mut out, mut at)
+    }
+}
+
+fn write_text(raw: [u8], mut out: [u8], mut at: u64) {
+    std.bytes.store_u32_le_slice(mut out, at, raw.len.to_u32())
+    if raw.len > 0 { let _ = std.slice.copy_bytes(mut out[at + 4..at + 4 + raw.len], raw) }
+    at += 4 + (raw.len + 3) / 4 * 4
+}

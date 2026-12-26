@@ -1,0 +1,220 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+namespace ichor.desktop
+
+const TEXTURE: u32 = 0x0de1
+const FRAME: u32 = 0x8d40
+const ARRAY: u32 = 0x8892
+
+struct Shader { id: u32, program: u32, u: i32 }
+struct Picture { id: u32, texture: u32, w: i32, h: i32, red: bool, frame: u32 }
+
+/// Carries out what is in a frame.
+struct Painter {
+    shaders: Vec<Shader> = []
+    pictures: Vec<Picture> = []
+    vertex: u32 = 0
+    buffer: u32 = 0
+    /// The size of what is drawn on, and 1 or -1 for which way is up.
+    target: (f32, f32, f32) = ON_NOTHING
+    window: (i32, i32) = NO_SIZE
+    /// What went wrong, if anything did.
+    trouble: str = ""
+}
+
+const ON_NOTHING: (f32, f32, f32) = (1.0, 1.0, 1.0)
+const NO_SIZE: (i32, i32) = (1, 1)
+
+fn Painter.start(mut p: Painter) needs { Gl } {
+    let id: [u32; 1] = [0]
+    Gl.make_arrays(1, mut id)
+    Gl.bind_array(id[0])
+    Gl.make_buffers(1, mut id)
+    p.buffer = id[0]
+    Gl.bind_buffer(ARRAY, p.buffer)
+    for i in 0..4u32 {
+        Gl.enable_attribute(i)
+        Gl.attribute_step(i, 1)
+    }
+    // Rows of pixels follow each other without gaps.
+    Gl.pixel_setting(0x0cf5, 1)
+}
+
+fn Painter.compile(mut p: Painter, kind: u32, source: str) -> u32 needs { Sdl, Gl } {
+    let shader = Gl.create_shader(kind)
+    let raw: [u8] = source
+    let at = Sdl.alloc(raw.len + 1)
+    let _ = Sdl.copy_in(at, raw, raw.len)
+    Gl.shader_source(shader, 1, [at], [raw.len.to_i32()])
+    Sdl.free(at)
+    Gl.compile_shader(shader)
+    let ok: [i32; 1] = [0]
+    Gl.get_shader(shader, 0x8b81, mut ok)
+    if ok[0] == 0 {
+        let log: [u8; 2000] = [0; 2000]
+        let n: [i32; 1] = [0]
+        Gl.shader_log(shader, 2000, mut n, mut log)
+        p.trouble = "${std.text.from_utf8_lossy(log[0..n[0].to_u64()])}\n$source"
+    }
+    shader
+}
+
+fn Painter.shader(mut p: Painter, id: u32, source: str) needs { Sdl, Gl } {
+    if p.vertex == 0 { p.vertex = p.compile(0x8b31, "${ichor.HEADER}${ichor.VERTEX}") }
+    let program = Gl.create_program()
+    Gl.attach_shader(program, p.vertex)
+    Gl.attach_shader(program, p.compile(0x8b30, "${ichor.HEADER}${ichor.FRAGMENT}$source"))
+    Gl.link_program(program)
+    let ok: [i32; 1] = [0]
+    Gl.get_program(program, 0x8b82, mut ok)
+    if ok[0] == 0 && p.trouble == "" { p.trouble = "cannot link shader $id" }
+    Gl.use_program(program)
+    Gl.uniform_int(Gl.uniform_location(program, c"t0"), 0)
+    Gl.uniform_int(Gl.uniform_location(program, c"t1"), 1)
+    Gl.uniform_int(Gl.uniform_location(program, c"t2"), 2)
+    Gl.uniform_int(Gl.uniform_location(program, c"t3"), 3)
+    p.shaders.retain { s => s.id != id }
+    p.shaders.push(Shader { id, program, u: Gl.uniform_location(program, c"u") })
+}
+
+fn Painter.find(p: Painter, id: u32) -> Option<u64> {
+    for i in 0..p.pictures.len() { if p.pictures[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Does all of a frame but the sounds.
+fn Painter.show(mut p: Painter, f: ichor.Frame) needs { Sdl, Gl } {
+    if !f.quads.is_empty() {
+        Gl.bind_buffer(ARRAY, p.buffer)
+        Gl.buffer_data(ARRAY, (f.quads.len() * 4).to_i64(), f.quads, 0x88e0)
+    }
+    let i: u64 = 0
+    while i < f.ops.len() {
+        let op = f.ops[i]
+        let n: u64 = 1
+        if op == ichor.OP_SHADER {
+            let at = f.ops[i + 2].to_u64()
+            p.shader(f.ops[i + 1], std.text.from_utf8_lossy(f.bytes.view_range(at, at + f.ops[i + 3].to_u64())))
+            n = 4
+        } else if op == ichor.OP_TEXTURE {
+            p.texture(f.ops[i + 1], f.ops[i + 2].to_i32(), f.ops[i + 3].to_i32(), f.ops[i + 4] == 1, f.ops[i + 5] == 1)
+            n = 6
+        } else if op == ichor.OP_UPLOAD {
+            if p.find(f.ops[i + 1]) is .Some(k) {
+                let (w, h, at) = (f.ops[i + 4], f.ops[i + 5], f.ops[i + 6].to_u64())
+                let red = p.pictures[k].red
+                Gl.active_texture(0x84c0)
+                Gl.bind_texture(TEXTURE, p.pictures[k].texture)
+                let size = w.to_u64() * h.to_u64() * (if red { 1 } else { 4 })
+                Gl.upload(TEXTURE, 0, f.ops[i + 2].to_i32(), f.ops[i + 3].to_i32(), w.to_i32(), h.to_i32(), if red { 0x1903 } else { 0x1908 }, 0x1401, f.bytes.view_range(at, at + size))
+            }
+            n = 7
+        } else if op == ichor.OP_TARGET {
+            p.aim(f.ops[i + 1])
+            if f.ops[i + 2] == 1 {
+                let c = f.ops[i + 3]
+                let (r, g, b) = ichor.rgb_of(c >> 8)
+                Gl.clear_color(r, g, b, (c & 255).to_f32() / 255.0)
+                Gl.clear(0x4000)
+            }
+            n = 4
+        } else if op == ichor.OP_DRAW {
+            p.draw(f, i)
+            n = 10
+        } else if op == ichor.OP_SOUND { n = 4 } else if op == ichor.OP_PLAY { n = 5 } else if op == ichor.OP_LOOP { n = 3 }
+        i += n
+    }
+}
+
+fn Painter.texture(mut p: Painter, id: u32, w: i32, h: i32, red: bool, smooth: bool) needs { Gl } {
+    if p.find(id) is .Some(k) {
+        Gl.delete_textures(1, [p.pictures[k].texture])
+        p.pictures.retain { t => t.id != id }
+    }
+    let made: [u32; 1] = [0]
+    Gl.make_textures(1, mut made)
+    Gl.active_texture(0x84c0)
+    Gl.bind_texture(TEXTURE, made[0])
+    Gl.storage(TEXTURE, 1, if red { 0x8229 } else { 0x8058 }, w, h)
+    let filter = if smooth { 0x2601 } else { 0x2600 }
+    Gl.texture_setting(TEXTURE, 0x2801, filter)
+    Gl.texture_setting(TEXTURE, 0x2800, filter)
+    Gl.texture_setting(TEXTURE, 0x2802, 0x812f)
+    Gl.texture_setting(TEXTURE, 0x2803, 0x812f)
+    p.pictures.push(Picture { id, texture: made[0], w, h, red, frame: 0 })
+}
+
+fn Painter.aim(mut p: Painter, id: u32) needs { Gl } {
+    let (w, h) = p.window
+    if id == 0 {
+        Gl.bind_frame(FRAME, 0)
+        p.target = (w.to_f32(), h.to_f32(), -1.0)
+    } else if p.find(id) is .Some(k) {
+        if p.pictures[k].frame == 0 {
+            let made: [u32; 1] = [0]
+            Gl.make_frames(1, mut made)
+            p.pictures[k].frame = made[0]
+            Gl.bind_frame(FRAME, made[0])
+            Gl.frame_texture(FRAME, 0x8ce0, TEXTURE, p.pictures[k].texture, 0)
+        } else { Gl.bind_frame(FRAME, p.pictures[k].frame) }
+        w = p.pictures[k].w
+        h = p.pictures[k].h
+        p.target = (w.to_f32(), h.to_f32(), 1.0)
+    }
+    Gl.viewport(0, 0, w, h)
+}
+
+fn Painter.draw(mut p: Painter, f: ichor.Frame, i: u64) needs { Gl } {
+    let count = f.ops[i + 3]
+    if count == 0 { return }
+    for s in p.shaders {
+        if s.id == f.ops[i + 1] {
+            Gl.use_program(s.program)
+            let at = f.ops[i + 9].to_u64()
+            let u: [f32; 64] = [0.0; 64]
+            for k in 0..64 { u[k] = f.uniforms[at + k] }
+            u[0] = p.target.0
+            u[1] = p.target.1
+            u[2] = p.target.2
+            Gl.uniform_vectors(s.u, 16, u)
+        }
+    }
+    match f.ops[i + 4] {
+        0 => Gl.disable(0x0be2),
+        1 => {
+            Gl.enable(0x0be2)
+            Gl.blend_apart(0x0302, 0x0303, 1, 0x0303)
+        }
+        2 => {
+            Gl.enable(0x0be2)
+            Gl.blend(0x0302, 1)
+        }
+        _ => {
+            Gl.enable(0x0be2)
+            Gl.blend(0x0306, 0)
+        }
+    }
+    for k in 0..4u64 {
+        if p.find(f.ops[i + 5 + k]) is .Some(t) {
+            Gl.active_texture(0x84c0 + k.to_u32())
+            Gl.bind_texture(TEXTURE, p.pictures[t].texture)
+        }
+    }
+    let first = f.ops[i + 2].to_u64()
+    for k in 0..4u32 { Gl.attribute(k, 4, 0x1406, 0, 64, first * 64 + k.to_u64() * 16) }
+    Gl.draw(5, 0, 4, count.to_i32())
+}
+
+/// What is on the screen, as four bytes for each pixel from the top left corner.
+fn Painter.read(p: Painter) -> Vec<u8> needs { Gl } {
+    let (w, h) = p.window
+    let row = w.to_u64() * 4
+    let raw: Vec<u8> = Vec.with_capacity(row * h.to_u64())
+    for _ in 0..row * h.to_u64() { raw.push(0) }
+    Gl.bind_frame(FRAME, 0)
+    Gl.read(0, 0, w, h, 0x1908, 0x1401, mut raw.view_of_mut())
+    let out: Vec<u8> = Vec.with_capacity(raw.len())
+    for y in 0..h.to_u64() { for i in 0..row { out.push(raw[(h.to_u64() - 1 - y) * row + i]) } }
+    out
+}

@@ -1,0 +1,96 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// An app, and the stage that a host gives it.
+///
+/// A host (`ichor.web` in a browser, `ichor.desktop` in a window) fills in the input and the time,
+/// calls [[App.frame]], and then does what the app put into `stage.frame`.
+namespace ichor
+
+pub trait App {
+    fn frame(mut app: Self, mut stage: Stage)
+}
+
+pub struct Stage {
+    pub input: Input
+    /// Pixels of the window, and seconds since the last frame and since the start.
+    pub width: f32 = 1280.0
+    pub height: f32 = 720.0
+    pub dt: f64 = 0.0
+    pub time: f64 = 0.0
+    /// The host has no shaders, textures or sounds yet, or has lost them.
+    pub fresh: bool = true
+    pub frame: Frame
+    /// What was saved before, and what to save now.
+    pub saved: Map<str, str>
+    pub saves: Vec<(str, str)> = []
+    /// A number that is different each time, to make others from. In scripts it is always 1.
+    pub chance: u64 = 1
+    /// A text that the user opened with the program, such as a recording.
+    pub opened: Option<str> = .None
+    /// The app is done. A browser does nothing about it.
+    pub quit: bool = false
+    /// The user touches the screen and may have no keys.
+    pub touch: bool = false
+    pub web: bool = false
+}
+
+pub fn Stage.new() -> Stage { Stage { input: Input.new(), frame: Frame.new(), saved: Map.new() } }
+
+/// Keeps a text for the next time, under a name of letters, digits and `-`.
+pub fn Stage.save(mut s: Stage, key: str, value: str) {
+    let _ = s.saved.insert(key.clone(), value.clone())
+    s.saves.push((key.clone(), value.clone()))
+}
+
+/// What a host has to tell.
+pub enum Heard {
+    Down(u16), Up(u16)
+    Type(Typed)
+    Mouse(f32, f32), MouseDown(u16), MouseUp(u16), Wheel(f32)
+    PadDown(u16), PadUp(u16), Stick(u64, f32)
+    /// A finger, which also says that this is a screen to touch.
+    Finger(u32, Phase, f32, f32)
+    /// The window is not in front any more, so nobody will say when keys are let go.
+    Away
+}
+
+pub fn Stage.hear(mut s: Stage, move heard: Heard) {
+    match heard {
+        .Down(k) => s.input.keys.press(k),
+        .Up(k) => s.input.keys.release(k),
+        .Type(t) => s.input.typed.push(t.clone()),
+        .Mouse(x, y) => {
+            s.input.mouse_x = x
+            s.input.mouse_y = y
+            s.input.mouse_moved = true
+        }
+        .MouseDown(b) => s.input.mouse.press(b),
+        .MouseUp(b) => s.input.mouse.release(b),
+        .Wheel(by) => s.input.wheel += by,
+        .PadDown(b) => s.input.pad.press(b),
+        .PadUp(b) => s.input.pad.release(b),
+        .Stick(i, v) => if i < 4 { s.input.sticks[i] = v },
+        .Finger(id, phase, x, y) => {
+            s.touch = true
+            s.input.finger(id, phase, x, y)
+        }
+        .Away => {
+            s.input.keys.release_all()
+            s.input.mouse.release_all()
+            s.input.pad.release_all()
+            for f in s.input.fingers.clone() { s.input.finger(f.id, .Up, f.x, f.y) }
+        }
+    }
+}
+
+/// One frame of an app. Hosts call this.
+pub fn Stage.run<A: App>(mut s: Stage, mut app: A, dt: f64) {
+    s.dt = dt
+    s.time += dt
+    s.frame.clear()
+    app.frame(mut s)
+    s.frame.end()
+    s.fresh = false
+    s.input.next_frame()
+}

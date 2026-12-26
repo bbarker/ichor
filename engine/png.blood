@@ -1,0 +1,38 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// PNG files, for screenshots.
+namespace ichor
+
+fn chunk(mut out: Vec<u8>, kind: str, data: [u8]) {
+    let n = data.len.to_u32()
+    for s in [24u32, 16, 8, 0] { out.push((n >> s & 255).to_u8()) }
+    let body: Vec<u8> = Vec.with_capacity(data.len + 4)
+    for i in 0..4 { body.push(kind.byte(i)) }
+    for b in data { body.push(b) }
+    let crc = std.hash.crc32(body)
+    out.append_move(move body)
+    for s in [24u32, 16, 8, 0] { out.push((crc >> s & 255).to_u8()) }
+}
+
+/// Makes a PNG file of pixels of four bytes each. How transparent they are is left out.
+pub fn png(width: u64, height: u64, pixels: [u8]) -> Vec<u8> {
+    let rows: Vec<u8> = Vec.with_capacity(height * (width * 3 + 1))
+    for y in 0..height {
+        rows.push(0)
+        for x in 0..width { for c in 0..3 { rows.push(pixels[(y * width + x) * 4 + c]) } }
+    }
+    let out: Vec<u8> = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    let head: Vec<u8> = []
+    for n in [width.to_u32(), height.to_u32()] { for s in [24u32, 16, 8, 0] { head.push((n >> s & 255).to_u8()) } }
+    for b in [8u8, 2, 0, 0, 0] { head.push(b) }
+    chunk(mut out, "IHDR", head)
+    chunk(mut out, "IDAT", std.compress.deflate.deflate_zlib_level(rows, 3))
+    chunk(mut out, "IEND", [])
+    out
+}
+
+test "a picture becomes a PNG file" {
+    let file = png(2, 1, [255, 0, 0, 255, 0, 0, 255, 255])
+    assert file[1] == 'P' && file.len() > 57
+}

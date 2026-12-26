@@ -1,0 +1,332 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// You are a lantern in the night, and moths come to your light if you keep still. Catch as many as
+/// you can before the morning.
+///
+/// This is all of the game. `example/web` and `example/desktop` are only its hosts.
+namespace moths
+
+// The numbers of what the host keeps for us: shaders, textures and sounds.
+const SPRITES: u32 = 1
+const GLOW: u32 = 2
+const LETTERS: u32 = 3
+const ATLAS: u32 = 1
+const FONT: u32 = 2
+const CHIME: u32 = 1
+const WIND: u32 = 2
+
+/// The size of the garden. It is drawn as large as fits into the window.
+const WIDE: f32 = 320.0
+const HIGH: f32 = 180.0
+/// Seconds until the morning.
+const NIGHT: f32 = 45.0
+
+@derive(Copy, Eq)
+enum Mode { Title, Night, Morning }
+
+/// Where something is, and where it was a step ago.
+@derive(Copy)
+struct Place { x: f32, y: f32, was_x: f32, was_y: f32 }
+
+@derive(Copy)
+struct Speed { x: f32, y: f32 }
+
+fn Place.at(x: f32, y: f32) -> Place { Place { x, y, was_x: x, was_y: y } }
+
+fn Place.move_by(mut p: Place, v: Speed) {
+    p.was_x = p.x
+    p.was_y = p.y
+    p.x += v.x * ichor.STEP
+    p.y += v.y * ichor.STEP
+}
+
+/// Where to draw it, between the last step and the next.
+fn Place.between(p: Place, k: f32) -> (f32, f32) { (p.was_x + (p.x - p.was_x) * k, p.was_y + (p.y - p.was_y) * k) }
+
+pub struct Moths {
+    atlas: ichor.Atlas
+    font: ichor.Font
+    lantern: ichor.Sprite
+    wings: [ichor.Sprite; 2]
+    rng: ichor.Rng
+    clock: ichor.Clock
+    mode: ichor.State<Mode>
+    /// The lantern.
+    you: Place
+    speed: Speed
+    /// The moths. Each has a place and a speed.
+    ids: ichor.Entities
+    places: ichor.Store<Place>
+    speeds: ichor.Store<Speed>
+    hatch: ichor.Timer
+    /// Where moths were caught, for the sounds and the sparks.
+    catches: ichor.Messages<(f32, f32)>
+    seen: ichor.Cursor
+    sparks: Vec<(f32, f32, f32)>
+    left: f32
+    count: u64
+    best: u64
+}
+
+pub fn Moths.new() -> Moths {
+    let atlas = ichor.Atlas.new(64, 32)
+    let lantern = atlas.art("k#3a2c38 b#8a6238 y#ffcf5a w#fff4c8", "
+....kk|
+...k..|
+...k..|
+..kbbb|
+..kyyy|
+..kyww|
+..kyww|
+..kyyw|
+..kbbb|
+.kbbbb|
+")
+    let wings = [
+        atlas.art("g#b9aed0 d#7a6c98 e#f4eeff", "
+gg...|
+ggg.d|
+.gdge|
+..gge|
+.gdge|
+.gg.d|
+"),
+        atlas.art("g#b9aed0 d#7a6c98 e#f4eeff", "
+.....|
+..g.d|
+..gge|
+...ge|
+...ge|
+..g.d|
+"),
+    ]
+    Moths {
+        atlas: move atlas, font: ichor.Font.new(), lantern, wings, rng: ichor.Rng.new(1), clock: ichor.Clock.new(),
+        mode: ichor.State.new(Mode.Title), you: Place.at(WIDE / 2.0, HIGH / 2.0), speed: Speed { x: 0.0, y: 0.0 },
+        ids: ichor.Entities.new(), places: ichor.Store.new(), speeds: ichor.Store.new(), hatch: ichor.Timer.new(0.7),
+        catches: ichor.Messages.new(), seen: ichor.Cursor.new(), sparks: [], left: NIGHT, count: 0, best: 0,
+    }
+}
+
+impl ichor.App for Moths {
+    fn frame(mut app: Moths, mut stage: ichor.Stage) {
+        if stage.fresh { app.load(mut stage) }
+        let scale = (stage.width / WIDE).min(stage.height / HIGH)
+        let (left, top) = ((stage.width - WIDE * scale) / 2.0, (stage.height - HIGH * scale) / 2.0)
+
+        if stage.input.hit(ichor.key.ESCAPE) { stage.quit = true }
+        if app.mode.now != .Night && wants_to_begin(stage.input) {
+            app.begin(stage.chance + app.clock.steps)
+            app.mode.set(.Night)
+        }
+        let wish = app.wish(stage.input, left, top, scale)
+        app.clock.advance(stage.dt)
+        while app.clock.step() { app.step(wish) }
+        if app.mode.now == .Night && app.left <= 0.0 {
+            app.mode.set(.Morning)
+            if app.count > app.best {
+                app.best = app.count
+                stage.save("best", "${app.best}")
+            }
+        }
+
+        for at in app.catches.read(mut app.seen) {
+            // It comes from the side where the moth was.
+            stage.frame.play(CHIME, 0.5, at.0 / WIDE * 1.2 - 0.6, 0.9 + app.rng.unit() * 0.3)
+            app.sparks.push((at.0, at.1, 1.0))
+        }
+        let rush = (app.speed.x.abs() + app.speed.y.abs()) / 200.0
+        stage.frame.loop_sound(WIND, 0.05 + 0.25 * rush.min(1.0))
+        app.draw(mut stage.frame, left, top, scale)
+        app.catches.update()
+        let _ = app.mode.turn()
+    }
+}
+
+/// Gives the host what it has to keep. It asks again if it has lost it.
+fn Moths.load(mut m: Moths, mut stage: ichor.Stage) {
+    let f = ichor.Frame.new()
+    f.shader(SPRITES, ichor.SPRITE_SHADER)
+    f.shader(GLOW, ichor.GLOW_SHADER)
+    f.shader(LETTERS, ichor.TEXT_SHADER)
+    f.texture(ATLAS, m.atlas.width, m.atlas.height, .Rgba, false)
+    f.upload(ATLAS, 0, 0, m.atlas.width, m.atlas.height, m.atlas.pixels)
+    f.texture(FONT, m.font.width, m.font.height, .Red, false)
+    f.upload(FONT, 0, 0, m.font.width, m.font.height, m.font.pixels)
+    f.sound(CHIME, ichor.synth([ichor.Tone { from: 1318.5, to: 1318.5, seconds: 0.5, fade: 3.0 }, ichor.Tone { from: 1975.5, to: 1975.5, seconds: 0.6, after: 0.06, volume: 0.35, fade: 3.0 }]))
+    f.sound(WIND, ichor.synth([ichor.Tone { wave: .Noise, from: 9000.0, to: 9000.0, seconds: 2.0, swell: 1.0, dull: 500.0, dull_to: 500.0, fade: 1.0 }]))
+    stage.frame = move f
+    if (try stage.saved.get("best")).ok() is .Some(text) { m.best = std.num.parse_u64(text) ?? 0 }
+}
+
+fn wants_to_begin(input: ichor.Input) -> bool {
+    input.hit(ichor.key.ENTER) || input.hit(ichor.key.PAD_ENTER) || input.hit(ichor.key.SPACE) || input.mouse.just_pressed(0) || input.pad.just_pressed(0) || (input.fingers.len() > 0 && input.fingers[0].fresh)
+}
+
+fn Moths.begin(mut m: Moths, seed: u64) {
+    m.rng = ichor.Rng.new(seed)
+    m.ids = ichor.Entities.new()
+    m.places.clear()
+    m.speeds.clear()
+    m.you = Place.at(WIDE / 2.0, HIGH / 2.0)
+    m.speed = Speed { x: 0.0, y: 0.0 }
+    m.left = NIGHT
+    m.count = 0
+    for _ in 0..5u64 { m.spawn() }
+}
+
+/// A moth comes in from one of the sides.
+fn Moths.spawn(mut m: Moths) {
+    let along = m.rng.unit()
+    let at = match m.rng.below(4) { 0 => (along * WIDE, 0.0f32), 1 => (along * WIDE, HIGH), 2 => (0.0f32, along * HIGH), _ => (WIDE, along * HIGH) }
+    let moth = m.ids.spawn()
+    m.places.put(moth, Place.at(at.0, at.1))
+    m.speeds.put(moth, Speed { x: 0.0, y: 0.0 })
+}
+
+/// Where the player wants to go: keys, a stick, or toward the mouse or a finger. At most 1 long.
+fn Moths.wish(m: Moths, input: ichor.Input, left: f32, top: f32, scale: f32) -> (f32, f32) {
+    let a = input.arrows(ichor.key.LEFT, ichor.key.RIGHT, ichor.key.UP, ichor.key.DOWN)
+    let b = input.arrows(ichor.key.A, ichor.key.D, ichor.key.W, ichor.key.S)
+    let (x, y) = (a.0 + b.0 + input.sticks[0], a.1 + b.1 + input.sticks[1])
+    let to: Option<(f32, f32)> = if input.fingers.len() > 0 { .Some((input.fingers[0].x, input.fingers[0].y)) } else if input.mouse.is_down(0) { .Some((input.mouse_x, input.mouse_y)) } else { .None }
+    if to is .Some(p) {
+        x = ((p.0 - left) / scale - m.you.x) / 12.0
+        y = ((p.1 - top) / scale - m.you.y) / 12.0
+    }
+    let long = (x * x + y * y).sqrt()
+    if long > 1.0 { (x / long, y / long) } else { (x, y) }
+}
+
+/// One step of the game. There are always [[ichor.STEPS]] in a second.
+fn Moths.step(mut m: Moths, wish: (f32, f32)) {
+    for i in 0..m.sparks.len() { m.sparks[i].2 -= ichor.STEP * 2.0 }
+    m.sparks.retain { s => s.2 > 0.0 }
+    if m.mode.now != .Night { return }
+    m.left -= ichor.STEP
+    m.speed.x += (wish.0 * 130.0 - m.speed.x) * 0.12
+    m.speed.y += (wish.1 * 130.0 - m.speed.y) * 0.12
+    m.you.move_by(m.speed)
+    m.you.x = m.you.x.clamp(6.0, WIDE - 6.0)
+    m.you.y = m.you.y.clamp(6.0, HIGH - 6.0)
+    if m.hatch.tick(ichor.STEP) && m.ids.len() < 12 { m.spawn() }
+
+    let rush = (m.speed.x * m.speed.x + m.speed.y * m.speed.y).sqrt() / 130.0
+    for i in 0..m.places.len() {
+        let moth = m.places.of[i]
+        let .Some(k) = m.speeds.at(moth) else { continue }
+        let (dx, dy) = (m.you.x - m.places.all[i].x, m.you.y - m.places.all[i].y)
+        let far = (dx * dx + dy * dy).sqrt() + 0.1
+        // The light draws them in from anywhere, and whoever rushes at them drives them away.
+        let pull = if far < 45.0 { 60.0 - 260.0 * rush } else { 35.0 }
+        let (fx, fy) = (m.rng.unit() - 0.5, m.rng.unit() - 0.5)
+        m.speeds.all[k].x = m.speeds.all[k].x * 0.96 + (dx / far * pull + fx * 900.0) * ichor.STEP
+        m.speeds.all[k].y = m.speeds.all[k].y * 0.96 + (dy / far * pull + fy * 900.0) * ichor.STEP
+        m.places.all[i].move_by(m.speeds.all[k])
+        if far < 8.0 {
+            m.count += 1
+            m.catches.write((m.places.all[i].x, m.places.all[i].y))
+            let _ = m.ids.despawn(moth)
+        }
+    }
+    m.places.sweep(m.ids)
+    m.speeds.sweep(m.ids)
+}
+
+fn Moths.draw(mut m: Moths, mut f: ichor.Frame, left: f32, top: f32, scale: f32) {
+    let k = m.clock.between()
+    let (x, y) = m.you.between(k)
+    f.target(0, .Some(0x05060eff))
+    // The light, and a spark for each catch.
+    f.begin(GLOW, [0, 0, 0, 0], .Add)
+    let dusk = if m.mode.now == .Morning { 1.0 } else { 1.0 - (m.left / NIGHT).clamp(0.0, 1.0) }
+    f.quad(spot(left + WIDE / 2.0 * scale, top + HIGH * scale, WIDE * 1.6 * scale, ichor.mix_rgb(0x20264a, 0xd0705a, dusk * dusk), 0.7))
+    let flicker = 1.0 + (m.rng.unit() - 0.5) * 0.03
+    f.quad(spot(left + x * scale, top + y * scale, 230.0 * scale * flicker, 0xffb84a, 0.55))
+    f.quad(spot(left + x * scale, top + y * scale, 60.0 * scale * flicker, 0xfff0b0, 0.6))
+    for s in m.sparks { f.quad(spot(left + s.0 * scale, top + s.1 * scale, (70.0 - 40.0 * s.2) * scale, 0xffffff, s.2)) }
+
+    f.begin(SPRITES, [ATLAS, 0, 0, 0], .Mix)
+    for i in 0..m.places.len() {
+        let (mx, my) = m.places.all[i].between(k)
+        let far = ((mx - x) * (mx - x) + (my - y) * (my - y)).sqrt()
+        let wing = m.wings[(m.clock.steps / 5 + i) % 2]
+        f.quad(ichor.Quad { a: (1.15 - far / 150.0).clamp(0.12, 1.0), ..m.sprite(wing, left + mx * scale, top + my * scale, scale) })
+    }
+    f.quad(m.sprite(m.lantern, left + x * scale, top + y * scale, scale))
+
+    f.begin(LETTERS, [FONT, 0, 0, 0], .Mix)
+    let s = (scale / 2.0).floor().max(1.0)
+    match m.mode.now {
+        .Title => {
+            m.line(mut f, "MOTHS", left, top + 26.0 * scale, scale, s * 3.0, 0xffcf5a)
+            m.line(mut f, "They come to your light if you keep still.", left, top + 118.0 * scale, scale, s, 0xd8d4e8)
+            m.line(mut f, "Arrows, WASD, a stick, the mouse or a finger. Enter begins.", left, top + 134.0 * scale, scale, s, 0x9890b0)
+        }
+        .Night => {
+            let _ = m.font.write(mut f, "${m.count} caught", left + 6.0 * scale, top + 5.0 * scale, s, 0xffcf5a, 1.0)
+            let _ = m.font.write(mut f, "${m.left.max(0.0).ceil().to_u64()} s", left + 290.0 * scale, top + 5.0 * scale, s, 0xd8d4e8, 1.0)
+        }
+        .Morning => {
+            m.line(mut f, "It is morning.", left, top + 26.0 * scale, scale, s * 2.0, 0xffcf5a)
+            m.line(mut f, "You caught ${m.count} moths. Your best night: ${m.best}.", left, top + 118.0 * scale, scale, s, 0xd8d4e8)
+            m.line(mut f, "Enter begins another one.", left, top + 134.0 * scale, scale, s, 0x9890b0)
+        }
+    }
+}
+
+/// A round glow around a point.
+fn spot(x: f32, y: f32, size: f32, color: u32, a: f32) -> ichor.Quad { ichor.Quad { x: x - size / 2.0, y: y - size / 2.0, w: size, h: size }.tint(color, a) }
+
+/// A sprite with its middle at a point.
+fn Moths.sprite(m: Moths, s: ichor.Sprite, x: f32, y: f32, scale: f32) -> ichor.Quad {
+    m.atlas.show(s, x - s.w.to_f32() * scale / 2.0, y - s.h.to_f32() * scale / 2.0, scale)
+}
+
+/// A line of text in the middle.
+fn Moths.line(m: Moths, mut f: ichor.Frame, text: str, left: f32, y: f32, scale: f32, size: f32, ink: u32) {
+    let wide = text.len().to_f32() * 8.0 * size
+    let _ = m.font.write(mut f, text, (left + (WIDE * scale - wide) / 2.0).floor(), y.floor(), size, ink, 1.0)
+}
+
+/// Plays as a host does: a frame for each `dt`, with what is heard before the first one.
+priv fn play(mut game: Moths, mut stage: ichor.Stage, move heard: Vec<ichor.Heard>, frames: u64) {
+    for h in heard { stage.hear(h.clone()) }
+    for _ in 0..frames { stage.run(mut game, 1.0 / 60.0) }
+}
+
+test "moths come to a light that keeps still, and are caught" {
+    let game = Moths.new()
+    let stage = ichor.Stage.new()
+    play(mut game, mut stage, [], 3)
+    assert game.mode.now == .Title && game.count == 0
+    play(mut game, mut stage, [.Down(ichor.key.ENTER), .Up(ichor.key.ENTER)], 60 * 20)
+    assert game.mode.now == .Night && game.count > 0
+    assert game.places.len() == game.ids.len() && game.speeds.len() == game.ids.len()
+}
+
+test "the night ends, and the best one is kept" {
+    let game = Moths.new()
+    let stage = ichor.Stage.new()
+    play(mut game, mut stage, [.PadDown(0)], 60 * 46)
+    assert game.mode.now == .Morning && game.best == game.count && game.best > 0
+    assert (try stage.saved.get("best")).ok() == .Some("${game.best}")
+    // The next time, it is still there.
+    let next = Moths.new()
+    let later = ichor.Stage.new()
+    later.saved = stage.saved.clone()
+    play(mut next, mut later, [], 1)
+    assert next.best == game.best
+}
+
+test "keys, a stick and a finger all steer" {
+    for heard in [ichor.Heard.Down(ichor.key.RIGHT), ichor.Heard.Down(ichor.key.D), ichor.Heard.Stick(0, 1.0), ichor.Heard.Finger(1, .Down, 1200.0, 360.0)] {
+        let game = Moths.new()
+        let stage = ichor.Stage.new()
+        play(mut game, mut stage, [.Down(ichor.key.ENTER)], 2)
+        let from = game.you.x
+        play(mut game, mut stage, [heard.clone()], 30)
+        assert game.you.x > from + 20.0
+    }
+}
