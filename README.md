@@ -78,6 +78,7 @@ blood pkg fetch
 blood build moths.desktop.main --opt 3 -o build\moths\moths.exe
 desktop\windows.ps1 -NoConsole build\moths\moths.exe
 Copy-Item -Recurse build\windows\bin\* build\moths
+desktop\windows.ps1 -Check build\moths
 ```
 
 The folder `build\moths` then has all that a player needs. On GitHub, a workflow can do the first half

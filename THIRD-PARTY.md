@@ -18,3 +18,5 @@ with a program has to add their licenses; `desktop/windows.ps1` does.
 - **[ANGLE](https://chromium.googlesource.com/angle/angle)**, on Windows:
   [BSD license](desktop/licenses/ANGLE.txt). The programs are from
   [build-angle](https://github.com/mmozeiko/build-angle), which builds them from ANGLE's source.
+- **Visual C++ runtime** (`vcruntime140.dll`), on Windows: Microsoft lets programs built with Visual
+  Studio bring it along.

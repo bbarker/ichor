@@ -12,7 +12,7 @@ const site = await serve({ "/": `${here}build/web` });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wait = async (b, what, ms = 20000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await b.eval(what)) return;
-  throw new Error(`waited in vain for ${what}`);
+  throw new Error(`waited in vain for ${what}; the page says: ${await b.eval("document.body.innerText.trim()")}`);
 };
 const begin = async (b) => {
   await b.goto(`${site.url}/index.html?chance=1&keep`);

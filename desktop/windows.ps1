@@ -7,9 +7,13 @@
 #   windows.ps1 -Libraries DIR
 #       Fetches SDL 3 and ANGLE. DIR\lib has what the linker needs: add it to $env:LIB, in Visual
 #       Studio's "x64 Native Tools" prompt. DIR\bin has what goes next to the program, with licences.
+#       That is also Visual Studio's runtime library, which many computers have, but not all.
 #   windows.ps1 -NoConsole GAME.exe
 #       Marks a program as one with a window, so that Windows doesn't open a console for it.
-param([string]$Libraries, [string]$NoConsole)
+#   windows.ps1 -Check DIR
+#       Says no if a program or library in a folder needs a runtime library that isn't next to it. It
+#       would start on the computer of a developer, who has them all.
+param([string]$Libraries, [string]$NoConsole, [string]$Check)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -37,6 +41,10 @@ if ($Libraries) {
     Copy-Item "$sdl\SDL3.lib", "$angle\lib\libGLESv2.dll.lib" "$Libraries\lib"
     # ANGLE also needs d3dcompiler_47.dll, which is a part of Windows 10 and 11.
     Copy-Item "$sdl\SDL3.dll", "$angle\bin\libEGL.dll", "$angle\bin\libGLESv2.dll" "$Libraries\bin"
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $runtime = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" | Sort-Object { $_.VersionInfo.FileVersionRaw } | Select-Object -Last 1
+    if (-not $runtime) { throw "Visual Studio has no vcruntime140.dll to give away in $vs" }
+    Copy-Item $runtime "$Libraries\bin"
     New-Item -ItemType Directory -Force "$Libraries\bin\licenses" | Out-Null
     Copy-Item "$PSScriptRoot\licenses\*.txt" "$Libraries\bin\licenses"
     Remove-Item -Recurse -Force "$Libraries\from"
@@ -52,4 +60,14 @@ if ($NoConsole) {
     if ($bytes[$at] -ne 3 -and $bytes[$at] -ne 2) { throw "$path is for something else than a console or a window" }
     $bytes[$at] = 2
     [IO.File]::WriteAllBytes($path, $bytes)
+}
+
+if ($Check) {
+    $missing = foreach ($file in Get-ChildItem "$Check\*" -Include *.exe, *.dll) {
+        $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file.FullName))
+        foreach ($m in [regex]::Matches($text, '(?i)\b(vcruntime|msvcp|concrt|vcomp|vccorlib|SDL3|libEGL|libGLESv2)[\w]*\.dll\b')) {
+            if (-not (Test-Path "$Check\$($m.Value)")) { "$($file.Name) needs $($m.Value)" }
+        }
+    }
+    if ($missing) { throw ($missing | Select-Object -Unique | Join-String -Separator '; ') }
 }
