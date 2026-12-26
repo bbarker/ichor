@@ -29,8 +29,10 @@ function codeOf(e) {
 const encode = new TextEncoder(), decode = new TextDecoder();
 
 export async function start(canvas, url, { prefix = "ichor.", chance = 0 } = {}) {
+  let reason = "";
+  canvas.addEventListener("webglcontextcreationerror", (e) => { reason = e.statusMessage; }, { once: true });
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: !!canvas.dataset.keep });
-  if (!gl) throw new Error("this browser has no WebGL 2");
+  if (!gl) throw new Error(`this browser has no WebGL 2${reason && ` (${reason})`}`);
   // The graphics can fail and come back at any time, also while the program is still loading.
   let restored = () => {};
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
