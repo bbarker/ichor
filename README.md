@@ -58,6 +58,7 @@ You need Blood 0.0.22. `nix develop` brings the rest; without Nix, install Clang
 for OpenGL ES 3 (`GLESv2`), Binaryen (`wasm-opt`) for the browser, and Node.js for its tests.
 
 ```sh
+blood pkg fetch                                              # Concur, for the panel
 tools/build.sh desktop && build/moths
 tools/build.sh web && python3 -m http.server -d build/web    # then open http://localhost:8000
 tools/t.sh                                                   # the tests
@@ -73,6 +74,7 @@ Studio's build tools for C++. In the "x64 Native Tools" prompt of Visual Studio,
 ```powershell
 desktop\windows.ps1 -Libraries build\windows
 $env:LIB += ";$PWD\build\windows\lib"
+blood pkg fetch
 blood build moths.desktop.main --opt 3 -o build\moths\moths.exe
 desktop\windows.ps1 -NoConsole build\moths\moths.exe
 Copy-Item -Recurse build\windows\bin\* build\moths

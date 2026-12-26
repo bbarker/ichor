@@ -33,7 +33,7 @@ jobs:
           tools/install.sh "$RUNNER_TEMP/tools"
           echo "$RUNNER_TEMP/tools/blood" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/tools/binaryen/bin" >> "$GITHUB_PATH"
-      - run: blood check && blood test
+      - run: blood pkg fetch && blood check && blood test
       - run: tools/build.sh web
       - run: node tools/web-test.mjs chromium firefox
 
@@ -49,7 +49,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: ./.github/actions/windows
-      - run: blood test
+      - run: blood pkg fetch && blood test
       - name: Build the example
         run: |
           New-Item -ItemType Directory -Force build\moths | Out-Null
@@ -58,6 +58,7 @@ jobs:
           & "$env:ICHOR\windows.ps1" -NoConsole build\moths\moths.exe
           Copy-Item -Recurse "$env:ICHOR\bin\*" build\moths
           Get-ChildItem build\moths
+          & "$env:ProgramFiles\LLVM\bin\llvm-readobj.exe" --coff-imports build\moths\moths.exe build\moths\SDL3.dll build\moths\libGLESv2.dll build\moths\libEGL.dll | Select-String '^File: |Name: .*\.dll'
       - name: Play it
         run: example\desktop\test.ps1 build\moths\moths.exe build\pictures
       - uses: actions/upload-artifact@v7
