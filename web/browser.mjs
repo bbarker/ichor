@@ -124,7 +124,7 @@ export async function open(name, { width = 1000, height = 800, touch = false } =
       quit: () => browser.send("Browser.close").catch(() => {}),
     };
   } else {
-    fs.writeFileSync(path.join(profile, "user.js"), 'user_pref("datareporting.policy.dataSubmissionEnabled", false);\nuser_pref("browser.shell.checkDefaultBrowser", false);\nuser_pref("media.volume_scale", "0.0");\n');
+    fs.writeFileSync(path.join(profile, "user.js"), 'user_pref("datareporting.policy.dataSubmissionEnabled", false);\nuser_pref("browser.shell.checkDefaultBrowser", false);\nuser_pref("media.volume_scale", "0.0");\nuser_pref("webgl.force-enabled", true);\n');
     const { child: c, ready } = launch(process.env.FIREFOX ?? "firefox", ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0"], /WebDriver BiDi listening on (ws:\S+)/);
     child = c;
     const browser = await connect(`${await ready}/session`);
