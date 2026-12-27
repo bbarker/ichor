@@ -8,8 +8,8 @@
 #     tools/install.sh ~/tools && export PATH=~/tools/blood:~/tools/binaryen/bin:$PATH
 # Blood also needs clang and lld from your system.
 set -euo pipefail
-BLOOD=0.0.22
-BLOOD_SHA256=f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
+BLOOD=0.0.25
+BLOOD_SHA256=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
 BINARYEN=129
 BINARYEN_SHA256=50b9fa62b9abea752da92ec57e0c555fee578760cd237c40107957715d2976ba
 
