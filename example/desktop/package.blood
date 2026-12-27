@@ -6,6 +6,6 @@ Package {
     name: "moths.desktop"
     version: "0.1.0"
     entry: "moths.desktop.main"
-    deps: [Dep { name: "ichor" }, Dep { name: "ichor.desktop", allow_ffi: true, caps: [.Stdio, .Clock, .Fs, .Env] }, Dep { name: "moths" }]
+    deps: [Dep { name: "playlet" }, Dep { name: "playlet.desktop", allow_ffi: true, caps: [.Stdio, .Clock, .Fs, .Env] }, Dep { name: "moths" }]
     caps: [.Stdio, .Clock, .Fs, .Env]
 }

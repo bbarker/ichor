@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Runs an app of ichor on a canvas: `start(canvas, "game.wasm")`. The app is in WebAssembly and
+// Runs an app of playlet on a canvas: `start(canvas, "game.wasm")`. The app is in WebAssembly and
 // sends lists of things to draw and to play; `engine/draw.blood` says what is in them.
 
 const KEYS = {
@@ -28,7 +28,7 @@ function codeOf(e) {
 
 const encode = new TextEncoder(), decode = new TextDecoder();
 
-export async function start(canvas, url, { prefix = "ichor.", chance = 0 } = {}) {
+export async function start(canvas, url, { prefix = "playlet.", chance = 0 } = {}) {
   let reason = "";
   canvas.addEventListener("webglcontextcreationerror", (e) => { reason = e.statusMessage; }, { once: true });
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: !!canvas.dataset.keep });
@@ -53,7 +53,7 @@ export async function start(canvas, url, { prefix = "ichor.", chance = 0 } = {})
     }
     return room;
   }
-  const call = (op, data, out) => wasm.ichor(op, handle, space(0), data, space(0), out);
+  const call = (op, data, out) => wasm.playlet(op, handle, space(0), data, space(0), out);
   let handle = 0n;
 
   // What to tell the app: a list of 32 bit words.

@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# What it takes to build and ship programs of ichor.desktop on Windows, on x86-64.
+# What it takes to build and ship programs of playlet.desktop on Windows, on x86-64.
 #
 #   windows.ps1 -Libraries DIR
 #       Fetches SDL 3 and ANGLE. DIR\lib has what the linker needs: add it to $env:LIB, in Visual

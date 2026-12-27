@@ -3,11 +3,12 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # For the workflows of games, too:
-#     - uses: bbarker/ichor/.github/actions/windows@REV
-name: Get ready for ichor.desktop on Windows
+#     - uses: bbarker/playlet/.github/actions/windows@REV
+name: Get ready for playlet.desktop on Windows
 description: >
   Installs Blood, SDL 3 and ANGLE on a Windows machine of GitHub. Afterwards `blood` is on the path,
-  %ICHOR%\bin has what goes next to a program, and %ICHOR%\windows.ps1 is the script from `desktop/`.
+  %PLAYLET%\bin has what goes next to a program, and %PLAYLET%\windows.ps1 is the script from
+  `desktop/`.
 runs:
   using: composite
   steps:
@@ -30,10 +31,10 @@ runs:
         & $blood.FullName --version
 
         $desktop = (Resolve-Path "$env:HERE\..\..\..\desktop").Path
-        $to = "$env:RUNNER_TEMP\ichor"
+        $to = "$env:RUNNER_TEMP\playlet"
         & "$desktop\windows.ps1" -Libraries $to
         Copy-Item -Recurse "$desktop\windows.ps1", "$desktop\licenses" $to
-        "ICHOR=$to" | Out-File $env:GITHUB_ENV -Append
+        "PLAYLET=$to" | Out-File $env:GITHUB_ENV -Append
 
         # Where Visual Studio and the Windows SDK have their libraries, and ours after them.
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

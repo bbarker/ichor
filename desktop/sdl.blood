@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// The parts of SDL 3 and of OpenGL ES 3 that the desktop host uses. Pointers are plain numbers.
-namespace ichor.desktop
+namespace playlet.desktop
 
 pub extern service Sdl {
     fn init(flags: u32) -> bool = "SDL_Init";

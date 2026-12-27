@@ -4,7 +4,7 @@
 
 /// Keys by where they are, whatever is printed on them. The numbers are those of USB, which SDL
 /// uses too.
-namespace ichor.key
+namespace playlet.key
 
 pub const A: u16 = 4
 pub const B: u16 = 5

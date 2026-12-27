@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// Text and pictures, and the textures they are in.
-namespace ichor
+namespace playlet
 
 /// A place in an atlas, in pixels.
 @derive(Copy)

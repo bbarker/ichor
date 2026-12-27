@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// Pictures without a window that anyone sees, for tests and for programs that play.
-namespace ichor.desktop
+namespace playlet.desktop
 
 pub struct Camera {
     window: u64
@@ -27,10 +27,10 @@ pub fn Camera.open(width: i32, height: i32) -> std.Result<Camera, str> needs { S
 }
 
 /// Draws a frame and returns it as a PNG file.
-pub fn Camera.take(mut c: Camera, frame: ichor.Frame) -> std.Result<Vec<u8>, str> needs { Sdl, Gl } {
+pub fn Camera.take(mut c: Camera, frame: playlet.Frame) -> std.Result<Vec<u8>, str> needs { Sdl, Gl } {
     c.painter.show(frame)
     if c.painter.trouble != "" { return .Err(c.painter.trouble.clone()) }
-    let file = ichor.png(c.width.to_u64(), c.height.to_u64(), c.painter.read())
+    let file = playlet.png(c.width.to_u64(), c.height.to_u64(), c.painter.read())
     let _ = Sdl.swap(c.window)
     .Ok(move file)
 }

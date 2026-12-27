@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// The letters: Unscii 16 by Viljami Salminen, which is in the public domain
 /// (http://viznut.fi/unscii/). `tools/font.py` picked them out of `unscii-16.hex`.
-namespace ichor
+namespace playlet
 
 /// Each letter is its code in four digits and its sixteen rows in two digits each, from the top.
 const LETTERS: [str; 682] = [

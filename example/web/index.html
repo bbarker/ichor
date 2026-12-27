@@ -14,7 +14,7 @@
 <canvas aria-label="Moths, a game about a lantern" tabindex="0"></canvas>
 <p id="word" role="status">Loading ...</p>
 <script type="module">
-  import { start } from "./ichor.js";
+  import { start } from "./playlet.js";
   const word = document.getElementById("word"), canvas = document.querySelector("canvas");
   const asked = new URLSearchParams(location.search);
   // Tests look at the picture after it was drawn.

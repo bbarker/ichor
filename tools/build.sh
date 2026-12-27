@@ -15,7 +15,7 @@ for what in ${@:-desktop web}; do
       rm -rf build/web; mkdir -p build/web
       blood build moths.web --emit cdylib --target wasm32-unknown-unknown --opt 3 -o build/web/moths.wasm
       "${WASM_OPT:-wasm-opt}" --all-features -O4 build/web/moths.wasm -o build/web/moths.wasm
-      cp web/ichor.js example/web/index.html build/web/
+      cp web/playlet.js example/web/index.html build/web/
       ls -l build/web/moths.wasm | awk '{print $5 " bytes of wasm"}' ;;
   esac
 done

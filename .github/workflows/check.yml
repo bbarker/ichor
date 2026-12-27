@@ -55,9 +55,9 @@ jobs:
           New-Item -ItemType Directory -Force build\moths | Out-Null
           blood build moths.desktop.main --opt 3 -o build\moths\moths.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$env:ICHOR\windows.ps1" -NoConsole build\moths\moths.exe
-          Copy-Item -Recurse "$env:ICHOR\bin\*" build\moths
-          & "$env:ICHOR\windows.ps1" -Check build\moths
+          & "$env:PLAYLET\windows.ps1" -NoConsole build\moths\moths.exe
+          Copy-Item -Recurse "$env:PLAYLET\bin\*" build\moths
+          & "$env:PLAYLET\windows.ps1" -Check build\moths
           Get-ChildItem build\moths
       - name: Play it
         run: example\desktop\test.ps1 build\moths\moths.exe build\pictures

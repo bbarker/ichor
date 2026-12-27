@@ -3,9 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// An app, and the stage that a host gives it.
 ///
-/// A host (`ichor.web` in a browser, `ichor.desktop` in a window) fills in the input and the time,
+/// A host (`playlet.web` in a browser, `playlet.desktop` in a window) fills in the input and the time,
 /// calls [[App.frame]], and then does what the app put into `stage.frame`.
-namespace ichor
+namespace playlet
 
 pub trait App {
     fn frame(mut app: Self, mut stage: Stage)

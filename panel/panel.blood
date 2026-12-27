@@ -5,7 +5,7 @@
 ///
 /// The page is laid out for a grid of letters, as in a terminal. Pictures with a size are left to
 /// whoever calls this: they come back as [[Icon]]s.
-namespace ichor.panel
+namespace playlet.panel
 
 /// A picture of the page, and where it goes on the window, in pixels.
 pub struct Icon {
@@ -62,8 +62,8 @@ fn whole(mut screen: concur.Screen, p: concur.Picture) -> bool {
     true
 }
 
-/// Draws the page. `shader` is [[ichor.TEXT_SHADER]], and `texture` has the font.
-pub fn draw(mut screen: concur.Screen, font: ichor.Font, mut frame: ichor.Frame, shader: u32, texture: u32, g: Grid, mut icons: Vec<Icon>) {
+/// Draws the page. `shader` is [[playlet.TEXT_SHADER]], and `texture` has the font.
+pub fn draw(mut screen: concur.Screen, font: playlet.Font, mut frame: playlet.Frame, shader: u32, texture: u32, g: Grid, mut icons: Vec<Icon>) {
     icons.clear()
     screen.resize(g.columns, g.rows)
     screen.draw()
@@ -103,7 +103,7 @@ pub fn draw(mut screen: concur.Screen, font: ichor.Font, mut frame: ichor.Frame,
                 paper = was
                 solid = 1.0
             }
-            if bits & concur.DIM != 0 { ink = ichor.mix_rgb(ink, paper, 0.4) }
+            if bits & concur.DIM != 0 { ink = playlet.mix_rgb(ink, paper, 0.4) }
             let (px, py) = (g.x + x.to_f32() * W * g.scale, g.y + y.to_f32() * H * g.scale)
             let code = if cell.glyph == 0 { 32 } else { cell.glyph }
             for f in free { if x >= f.0 && x < f.1 && y >= f.2 && y < f.3 { code = 32 } }
@@ -131,8 +131,8 @@ priv fn two_pictures(mut ui: concur.Ui) -> Option<()> {
 test "a picture is left to the caller, unless something is in front of a part of it" {
     let screen = concur.Screen.open(two_pictures, 20, 3)
     let icons: Vec<Icon> = []
-    let frame = ichor.Frame.new()
-    draw(mut screen, ichor.Font.new(), mut frame, 1, 1, Grid { x: 4.0, y: 2.0, scale: 2.0, columns: 20, rows: 3 }, mut icons)
+    let frame = playlet.Frame.new()
+    draw(mut screen, playlet.Font.new(), mut frame, 1, 1, Grid { x: 4.0, y: 2.0, scale: 2.0, columns: 20, rows: 3 }, mut icons)
     assert screen.pictures().len() == 2
     assert icons.len() == 1 && icons[0].src == "a"
     assert icons[0].x == 4.0 && icons[0].y == 2.0 && icons[0].width == 32.0 && icons[0].height == 32.0

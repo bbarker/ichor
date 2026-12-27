@@ -71,7 +71,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /// many milliseconds), `mouse` (a click at a place), `drag` (from the first of some places to the last),
 /// `screenshot`, `errors` (console errors and uncaught exceptions) and `close`.
 export async function open(name, { width = 1000, height = 800, touch = false } = {}) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ichor-"));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "playlet-"));
   const errors = [];
   let page;
   let child;

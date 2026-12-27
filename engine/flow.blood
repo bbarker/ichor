@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 /// Messages, states and timers: how the parts of a game talk to each other over time.
-namespace ichor
+namespace playlet
 
 /// Messages of one kind. Each reader has a [[Cursor]] of its own and sees every message once.
 /// A message is kept until the second [[Messages.update]] after it was written, so a reader

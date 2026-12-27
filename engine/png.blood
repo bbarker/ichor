@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// PNG files, for screenshots.
-namespace ichor
+namespace playlet
 
 fn chunk(mut out: Vec<u8>, kind: str, data: [u8]) {
     let n = data.len.to_u32()

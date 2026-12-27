@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 namespace moths.web
 
-@export("ichor")
+@export("playlet")
 pub fn entry(op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
-    ichor.web.serve<moths.Moths>({ => moths.Moths.new() }, op, handle, data, mut out)
+    playlet.web.serve<moths.Moths>({ => moths.Moths.new() }, op, handle, data, mut out)
 }

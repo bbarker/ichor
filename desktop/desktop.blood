@@ -6,8 +6,8 @@
 /// ```blood
 /// pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
 ///     let game = Game.new()
-///     provide { ichor.desktop.Sdl, ichor.desktop.Gl } {
-///         ichor.desktop.run(mut game, ichor.desktop.Options { title: c"Game", name: "game" })
+///     provide { playlet.desktop.Sdl, playlet.desktop.Gl } {
+///         playlet.desktop.run(mut game, playlet.desktop.Options { title: c"Game", name: "game" })
 ///     }
 /// }
 /// ```
@@ -17,7 +17,7 @@
 /// `up KEY`, `tap KEY`, `type TEXT`, `mouse X Y`, `press`, `release`, `click`, `shot FILE.png` and
 /// `quit`. A frame then always takes 1/60 of a second, so every run is the same. `--open FILE` gives
 /// the program a text, and `--saves DIR` is where it keeps things.
-namespace ichor.desktop
+namespace playlet.desktop
 
 pub struct Options {
     pub title: std.ffi.CStr
@@ -36,7 +36,7 @@ struct Voice { id: u32, at: f32, speed: f32, left: f32, right: f32, loops: bool,
 struct Host {
     window: u64
     painter: Painter
-    stage: ichor.Stage
+    stage: playlet.Stage
     sounds: Map<u32, Vec<f32>>
     voices: Vec<Voice>
     audio: u64
@@ -108,7 +108,7 @@ fn complain(options: Options, scripted: bool, what: str) needs { Sdl, std.sys.St
 
 /// Opens a window and runs an app until it is done or the window is closed. Returns 0, or 1 if
 /// there is no way to draw here.
-pub fn run<A: ichor.App>(mut app: A, options: Options) -> u8
+pub fn run<A: playlet.App>(mut app: A, options: Options) -> u8
     needs { Sdl, Gl, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio }
 {
     let args = std.os.args()
@@ -154,7 +154,7 @@ pub fn run<A: ichor.App>(mut app: A, options: Options) -> u8
     }
     let dir = value_of(args, "--saves") ?? saves_of(options.name)
     let h = Host {
-        window, painter: Painter {}, stage: ichor.Stage.new(), sounds: Map.new(), voices: [], audio, dir: move dir, script: move script,
+        window, painter: Painter {}, stage: playlet.Stage.new(), sounds: Map.new(), voices: [], audio, dir: move dir, script: move script,
         line: 0, pause: 0, tapped: [], typing: false,
     }
     h.painter.start()
@@ -220,7 +220,7 @@ fn Host.events(mut h: Host) -> bool needs { Sdl } {
                         letter.push_scalar((code + 93).to_u32())
                         key = .Some(move letter)
                     }
-                    if key is .Some(k) { h.stage.hear(.Type(ichor.Typed { key: k.clone(), ctrl, shift: mods & 3 != 0 })) }
+                    if key is .Some(k) { h.stage.hear(.Type(playlet.Typed { key: k.clone(), ctrl, shift: mods & 3 != 0 })) }
                     if code == 68 {
                         h.typing = !h.typing
                         let _ = Sdl.set_fullscreen(h.window, h.typing)
@@ -230,7 +230,7 @@ fn Host.events(mut h: Host) -> bool needs { Sdl } {
             0x303 => {
                 let text: [u8; 64] = [0; 64]
                 let n = Sdl.copy_text(mut text, std.bytes.load_u64_le(e, 24), 64)
-                if n < 64 { h.stage.hear(.Type(ichor.Typed { key: std.text.from_utf8_lossy(text[0..n]) })) }
+                if n < 64 { h.stage.hear(.Type(playlet.Typed { key: std.text.from_utf8_lossy(text[0..n]) })) }
             }
             0x400 => h.stage.hear(.Mouse(float(e, 28) * scale, float(e, 32) * scale)),
             0x401 | 0x402 => {
@@ -292,7 +292,7 @@ fn Host.play_script(mut h: Host) -> bool needs { Gl, std.sys.Fs, std.sys.Stdio }
             "type" => for c in rest.chars() {
                 let one = ""
                 one.push_scalar(c)
-                h.stage.hear(.Type(ichor.Typed { key: move one }))
+                h.stage.hear(.Type(playlet.Typed { key: move one }))
             },
             "mouse" => {
                 let parts = rest.split(" ")
@@ -306,7 +306,7 @@ fn Host.play_script(mut h: Host) -> bool needs { Gl, std.sys.Fs, std.sys.Stdio }
                 return true
             }
             "shot" => {
-                let file = ichor.png(h.painter.window.0.to_u64(), h.painter.window.1.to_u64(), h.painter.read())
+                let file = playlet.png(h.painter.window.0.to_u64(), h.painter.window.1.to_u64(), h.painter.read())
                 let done = try std.sys.Fs.write(rest, file)
                 if done is .Err(_) { std.sys.Stdio.eprintln("cannot write $rest") }
             }
@@ -319,7 +319,7 @@ fn Host.play_script(mut h: Host) -> bool needs { Gl, std.sys.Fs, std.sys.Stdio }
 
 fn Host.press(mut h: Host, name: str) {
     h.stage.hear(.Down(code_of(name)))
-    h.stage.hear(.Type(ichor.Typed { key: if name == "Space" { " " } else { name.clone() } }))
+    h.stage.hear(.Type(playlet.Typed { key: if name == "Space" { " " } else { name.clone() } }))
 }
 
 // ---- Sounds ------------------------------------------------------------------------------------
@@ -329,7 +329,7 @@ fn Host.listen(mut h: Host) needs { Sdl } {
     let f = h.stage.frame.ops.clone()
     while i < f.len() {
         let op = f[i]
-        if op == ichor.OP_SOUND {
+        if op == playlet.OP_SOUND {
             let at = f[i + 2].to_u64()
             let samples: Vec<f32> = []
             for k in 0..f[i + 3].to_u64() {
@@ -338,13 +338,13 @@ fn Host.listen(mut h: Host) needs { Sdl } {
                 samples.push((if v > 32767.0 { v - 65536.0 } else { v }) / 32768.0)
             }
             let _ = h.sounds.insert(f[i + 1], move samples)
-        } else if op == ichor.OP_PLAY {
+        } else if op == playlet.OP_PLAY {
             let volume = std.f32.from_bits(f[i + 2])
             let pan = std.f32.from_bits(f[i + 3])
             let left = volume * (if pan > 0.0 { 1.0 - pan } else { 1.0 })
             let right = volume * (if pan < 0.0 { 1.0 + pan } else { 1.0 })
             if h.voices.len() < 48 { h.voices.push(Voice { id: f[i + 1], at: 0.0, speed: std.f32.from_bits(f[i + 4]) * 0.5, left, right, loops: false, want: 1.0, now: 1.0 }) }
-        } else if op == ichor.OP_LOOP {
+        } else if op == playlet.OP_LOOP {
             let volume = std.f32.from_bits(f[i + 2])
             let found = false
             for k in 0..h.voices.len() { if h.voices[k].loops && h.voices[k].id == f[i + 1] {

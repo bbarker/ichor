@@ -5,7 +5,7 @@ namespace moths.desktop
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let game = moths.Moths.new()
-    provide { ichor.desktop.Sdl, ichor.desktop.Gl } {
-        ichor.desktop.run(mut game, ichor.desktop.Options { title: c"Moths", name: "ichor-moths", width: 960, height: 540 })
+    provide { playlet.desktop.Sdl, playlet.desktop.Gl } {
+        playlet.desktop.run(mut game, playlet.desktop.Options { title: c"Moths", name: "playlet-moths", width: 960, height: 540 })
     }
 }

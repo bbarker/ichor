@@ -5,7 +5,7 @@
 Package {
     name: "moths.web"
     version: "0.1.0"
-    deps: [Dep { name: "ichor" }, Dep { name: "ichor.web" }, Dep { name: "moths" }]
+    deps: [Dep { name: "playlet" }, Dep { name: "playlet.web" }, Dep { name: "moths" }]
     caps: []
-    ffi: Ffi { symbols: ["ichor"] }
+    ffi: Ffi { symbols: ["playlet"] }
 }

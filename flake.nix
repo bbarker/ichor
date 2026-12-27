@@ -3,7 +3,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 {
-  description = "Ichor: what it takes to build and test the engine, except Blood itself";
+  description = "Playlet: what it takes to build and test the engine, except Blood itself";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

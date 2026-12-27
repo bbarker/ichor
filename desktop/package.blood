@@ -1,14 +1,14 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
-/// Runs an app of `ichor` in a window, with SDL 3 and OpenGL ES 3. There is no C code here.
+/// Runs an app of `playlet` in a window, with SDL 3 and OpenGL ES 3. There is no C code here.
 ///
 /// Windows has no OpenGL ES of its own. There it comes from ANGLE, which draws with Direct3D;
 /// `windows.ps1` fetches ANGLE and SDL.
 Package {
-    name: "ichor.desktop"
+    name: "playlet.desktop"
     version: "0.1.0"
-    deps: [Dep { name: "ichor" }]
+    deps: [Dep { name: "playlet" }]
     caps: [.Stdio, .Clock, .Fs, .Env]
     ffi: Ffi {
         symbols: ["SDL_*", "gl*"]

@@ -5,10 +5,10 @@
 /// Entities and their parts, after Bevy's ECS.
 ///
 /// Bevy finds a component's storage by its type while the program runs. Here a game's world is a
-/// struct with one [[ichor.Store]] for each kind of part, so the compiler finds it instead:
+/// struct with one [[playlet.Store]] for each kind of part, so the compiler finds it instead:
 ///
 /// ```blood
-/// struct World { ids: ichor.Entities, places: ichor.Store<Place>, foes: ichor.Store<Foe> }
+/// struct World { ids: playlet.Entities, places: playlet.Store<Place>, foes: playlet.Store<Foe> }
 ///
 /// let rat = world.ids.spawn()
 /// world.places.put(rat, Place { x: 3.0, y: 4.0 })
@@ -16,7 +16,7 @@
 /// ```
 ///
 /// The parts of one kind lie side by side in `all`, and `of` says whose each one is.
-namespace ichor
+namespace playlet
 
 /// Stands for one thing in the game. It is never used again for another, even when the thing is
 /// gone, so it is safe to keep.

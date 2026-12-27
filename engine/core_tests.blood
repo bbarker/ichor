@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-namespace ichor
+namespace playlet
 
 struct Spot { x: i64, name: str }
 
@@ -109,14 +109,14 @@ test "random numbers are those of PCG32" {
 
 test "a button is only just pressed for one frame" {
     let input = Input.new()
-    input.keys.press(ichor.key.W)
-    input.keys.press(ichor.key.W)
-    assert input.hit(ichor.key.W) && input.key(ichor.key.W)
+    input.keys.press(playlet.key.W)
+    input.keys.press(playlet.key.W)
+    assert input.hit(playlet.key.W) && input.key(playlet.key.W)
     input.next_frame()
-    assert !input.hit(ichor.key.W) && input.key(ichor.key.W)
-    input.keys.press(ichor.key.D)
-    assert input.arrows(ichor.key.A, ichor.key.D, ichor.key.W, ichor.key.S) == (1.0, -1.0)
+    assert !input.hit(playlet.key.W) && input.key(playlet.key.W)
+    input.keys.press(playlet.key.D)
+    assert input.arrows(playlet.key.A, playlet.key.D, playlet.key.W, playlet.key.S) == (1.0, -1.0)
     input.keys.release_all()
-    assert input.keys.just_released(ichor.key.W) && !input.key(ichor.key.D)
-    assert ichor.key.of_code("ArrowUp") == ichor.key.UP
+    assert input.keys.just_released(playlet.key.W) && !input.key(playlet.key.D)
+    assert playlet.key.of_code("ArrowUp") == playlet.key.UP
 }

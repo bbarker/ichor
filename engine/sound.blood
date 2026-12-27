@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 /// Sounds made from nothing: an oscillator or noise, with a slide, wobble, filter and envelope.
 /// Hosts get finished samples, so a sound is the same everywhere.
-namespace ichor
+namespace playlet
 
 pub const RATE: f32 = 22050.0
 

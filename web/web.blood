@@ -4,14 +4,14 @@
 /// The part of the browser host that is written in Blood. An app exports one function:
 ///
 /// ```blood
-/// @export("ichor")
+/// @export("playlet")
 /// pub fn entry(op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
-///     ichor.web.serve<Game>({ => Game.new() }, op, handle, data, mut out)
+///     playlet.web.serve<Game>({ => Game.new() }, op, handle, data, mut out)
 /// }
 /// ```
-namespace ichor.web
+namespace playlet.web
 
-struct Live<A> { app: A, stage: ichor.Stage }
+struct Live<A> { app: A, stage: playlet.Stage }
 
 /// Does what the page asks for. `op` is one of:
 ///
@@ -21,9 +21,9 @@ struct Live<A> { app: A, stage: ichor.Stage }
 /// | 1  | run a frame with the input in `data`; returns how many bytes there are     |
 /// | 2  | copy the frame into `out`                                                  |
 /// | 3  | the page has lost its textures                                             |
-pub fn serve<A: ichor.App + std.Storable>(make: () -> A, op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
+pub fn serve<A: playlet.App + std.Storable>(make: () -> A, op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
     if op == 0 {
-        let stage = ichor.Stage.new()
+        let stage = playlet.Stage.new()
         stage.web = true
         let r = Reader { data, at: 0 }
         stage.chance = r.word().to_u64() << 32 | r.word().to_u64()
@@ -70,7 +70,7 @@ fn Reader.text(mut r: Reader) -> str {
     s
 }
 
-fn Reader.heard(mut r: Reader) -> Option<ichor.Heard> {
+fn Reader.heard(mut r: Reader) -> Option<playlet.Heard> {
     let kind = r.word()
     .Some(match kind {
         1 => .Down(r.word().to_u16()),
@@ -78,7 +78,7 @@ fn Reader.heard(mut r: Reader) -> Option<ichor.Heard> {
         3 => {
             let mods = r.word()
             let key = r.text()
-            .Type(ichor.Typed { key: move key, ctrl: mods & 1 != 0, shift: mods & 2 != 0, alt: mods & 4 != 0 })
+            .Type(playlet.Typed { key: move key, ctrl: mods & 1 != 0, shift: mods & 2 != 0, alt: mods & 4 != 0 })
         }
         4 => {
             let x = r.number()
@@ -97,7 +97,7 @@ fn Reader.heard(mut r: Reader) -> Option<ichor.Heard> {
         }
         11 => {
             let id = r.word()
-            let phase: ichor.Phase = match r.word() { 0 => .Down, 1 => .Move, _ => .Up }
+            let phase: playlet.Phase = match r.word() { 0 => .Down, 1 => .Move, _ => .Up }
             let x = r.number()
             let y = r.number()
             .Finger(id, phase, x, y)
@@ -108,13 +108,13 @@ fn Reader.heard(mut r: Reader) -> Option<ichor.Heard> {
 }
 
 /// The numbers of instructions, numbers for quads, uniforms, bytes and saved texts, and then those.
-fn size_of(s: ichor.Stage) -> u64 {
+fn size_of(s: playlet.Stage) -> u64 {
     let n = 20 + (s.frame.ops.len() + s.frame.quads.len() + s.frame.uniforms.len()) * 4 + (s.frame.bytes.len() + 3) / 4 * 4
     for one in s.saves { n += 8 + (one.0.len() + 3) / 4 * 4 + (one.1.len() + 3) / 4 * 4 }
     n
 }
 
-fn write(s: ichor.Stage, mut out: [u8]) {
+fn write(s: playlet.Stage, mut out: [u8]) {
     let at: u64 = 0
     for n in [s.frame.ops.len(), s.frame.quads.len(), s.frame.uniforms.len(), s.frame.bytes.len(), s.saves.len()] {
         std.bytes.store_u32_le_slice(mut out, at, n.to_u32())

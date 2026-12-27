@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
-namespace ichor.desktop
+namespace playlet.desktop
 
 const TEXTURE: u32 = 0x0de1
 const FRAME: u32 = 0x8d40
@@ -61,10 +61,10 @@ fn Painter.compile(mut p: Painter, kind: u32, source: str) -> u32 needs { Sdl, G
 }
 
 fn Painter.shader(mut p: Painter, id: u32, source: str) needs { Sdl, Gl } {
-    if p.vertex == 0 { p.vertex = p.compile(0x8b31, "${ichor.HEADER}${ichor.VERTEX}") }
+    if p.vertex == 0 { p.vertex = p.compile(0x8b31, "${playlet.HEADER}${playlet.VERTEX}") }
     let program = Gl.create_program()
     Gl.attach_shader(program, p.vertex)
-    Gl.attach_shader(program, p.compile(0x8b30, "${ichor.HEADER}${ichor.FRAGMENT}$source"))
+    Gl.attach_shader(program, p.compile(0x8b30, "${playlet.HEADER}${playlet.FRAGMENT}$source"))
     Gl.link_program(program)
     let ok: [i32; 1] = [0]
     Gl.get_program(program, 0x8b82, mut ok)
@@ -84,7 +84,7 @@ fn Painter.find(p: Painter, id: u32) -> Option<u64> {
 }
 
 /// Does all of a frame but the sounds.
-fn Painter.show(mut p: Painter, f: ichor.Frame) needs { Sdl, Gl } {
+fn Painter.show(mut p: Painter, f: playlet.Frame) needs { Sdl, Gl } {
     if !f.quads.is_empty() {
         Gl.bind_buffer(ARRAY, p.buffer)
         Gl.buffer_data(ARRAY, (f.quads.len() * 4).to_i64(), f.quads, 0x88e0)
@@ -93,14 +93,14 @@ fn Painter.show(mut p: Painter, f: ichor.Frame) needs { Sdl, Gl } {
     while i < f.ops.len() {
         let op = f.ops[i]
         let n: u64 = 1
-        if op == ichor.OP_SHADER {
+        if op == playlet.OP_SHADER {
             let at = f.ops[i + 2].to_u64()
             p.shader(f.ops[i + 1], std.text.from_utf8_lossy(f.bytes.view_range(at, at + f.ops[i + 3].to_u64())))
             n = 4
-        } else if op == ichor.OP_TEXTURE {
+        } else if op == playlet.OP_TEXTURE {
             p.texture(f.ops[i + 1], f.ops[i + 2].to_i32(), f.ops[i + 3].to_i32(), f.ops[i + 4] == 1, f.ops[i + 5] == 1)
             n = 6
-        } else if op == ichor.OP_UPLOAD {
+        } else if op == playlet.OP_UPLOAD {
             if p.find(f.ops[i + 1]) is .Some(k) {
                 let (w, h, at) = (f.ops[i + 4], f.ops[i + 5], f.ops[i + 6].to_u64())
                 let red = p.pictures[k].red
@@ -110,19 +110,19 @@ fn Painter.show(mut p: Painter, f: ichor.Frame) needs { Sdl, Gl } {
                 Gl.upload(TEXTURE, 0, f.ops[i + 2].to_i32(), f.ops[i + 3].to_i32(), w.to_i32(), h.to_i32(), if red { 0x1903 } else { 0x1908 }, 0x1401, f.bytes.view_range(at, at + size))
             }
             n = 7
-        } else if op == ichor.OP_TARGET {
+        } else if op == playlet.OP_TARGET {
             p.aim(f.ops[i + 1])
             if f.ops[i + 2] == 1 {
                 let c = f.ops[i + 3]
-                let (r, g, b) = ichor.rgb_of(c >> 8)
+                let (r, g, b) = playlet.rgb_of(c >> 8)
                 Gl.clear_color(r, g, b, (c & 255).to_f32() / 255.0)
                 Gl.clear(0x4000)
             }
             n = 4
-        } else if op == ichor.OP_DRAW {
+        } else if op == playlet.OP_DRAW {
             p.draw(f, i)
             n = 10
-        } else if op == ichor.OP_SOUND { n = 4 } else if op == ichor.OP_PLAY { n = 5 } else if op == ichor.OP_LOOP { n = 3 }
+        } else if op == playlet.OP_SOUND { n = 4 } else if op == playlet.OP_PLAY { n = 5 } else if op == playlet.OP_LOOP { n = 3 }
         i += n
     }
 }
@@ -165,7 +165,7 @@ fn Painter.aim(mut p: Painter, id: u32) needs { Gl } {
     Gl.viewport(0, 0, w, h)
 }
 
-fn Painter.draw(mut p: Painter, f: ichor.Frame, i: u64) needs { Gl } {
+fn Painter.draw(mut p: Painter, f: playlet.Frame, i: u64) needs { Gl } {
     let count = f.ops[i + 3]
     if count == 0 { return }
     for s in p.shaders {

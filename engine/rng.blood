@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 /// Random numbers that are the same everywhere for the same seed: PCG32.
-namespace ichor
+namespace playlet
 
 @derive(Copy, Eq)
 pub struct Rng { pub state: u64, pub stream: u64 }

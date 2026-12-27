@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 /// What the player does: keys, the mouse and a gamepad, the same from every host.
-namespace ichor
+namespace playlet
 
 /// Buttons of one kind, by number: which are down, and which went down or up since the last frame.
 /// After Bevy's `ButtonInput`.
@@ -61,7 +61,7 @@ pub struct Finger {
 }
 
 pub struct Input {
-    /// Keys by where they are on the keyboard, numbered as in `ichor.key`.
+    /// Keys by where they are on the keyboard, numbered as in `playlet.key`.
     pub keys: Buttons = Buttons {}
     /// 0 is the left button, 1 the middle one, 2 the right one.
     pub mouse: Buttons = Buttons {}

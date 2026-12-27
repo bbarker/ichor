@@ -9,13 +9,13 @@
 /// on, from its top left corner.
 ///
 /// ```blood
-/// frame.shader(SPRITE, ichor.SPRITE_SHADER)
+/// frame.shader(SPRITE, playlet.SPRITE_SHADER)
 /// frame.target(0, .Some(0x101018ff))
 /// frame.begin(SPRITE, [ATLAS, 0, 0, 0], .Mix)
-/// frame.quad(ichor.Quad { x: 10.0, y: 10.0, w: 16.0, h: 16.0 })
+/// frame.quad(playlet.Quad { x: 10.0, y: 10.0, w: 16.0, h: 16.0 })
 /// frame.end()
 /// ```
-namespace ichor
+namespace playlet
 
 /// How a quad goes over what is already there.
 @derive(Copy, Eq)
