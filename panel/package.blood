@@ -5,6 +5,6 @@
 Package {
     name: "playlet.panel"
     version: "0.1.0"
-    deps: [Dep { name: "playlet" }, Dep { name: "concur", source: .Git { url: "https://github.com/bbarker/concur-blood.git", rev: "c8e3b5f920437f91992e335f5367008982e54f86", path: "concur" } }]
+    deps: [Dep { name: "playlet" }, Dep { name: "concur", source: .Git { url: "https://github.com/bbarker/concur-blood.git", rev: "66faf395e3fd7da537f806dcb34921d843ab1ff9", path: "concur" } }]
     caps: []
 }
