@@ -4,6 +4,8 @@ A small game engine for [Blood](https://github.com/anomalyco/blood). A game is o
 function, `frame`. The same code runs in a browser, as WebAssembly with WebGL 2, and in a window on
 Linux and Windows, with SDL 3 and OpenGL ES 3.
 
+**[Play the example and read the guide](https://playlet.bloodpkgs.org/)**
+
 ![Moths, the example: a lantern in the night, with moths around it](images/moths.png)
 
 | Package | |
