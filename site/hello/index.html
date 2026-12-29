@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hello</title>
+<style>canvas { position: fixed; inset: 0; width: 100%; height: 100%; }</style>
+<canvas tabindex="0" aria-label="A square that you can move"></canvas>
+<script type="module">
+  import { start } from "./playlet.js";
+  await start(document.querySelector("canvas"), "./hello.wasm", { prefix: "hello." });
+</script>
+</html>

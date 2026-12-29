@@ -1,0 +1,54 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// A square that goes where the arrow keys, the mouse or a finger tell it to.
+namespace hello
+
+const FILL: u32 = 1
+
+@derive(Copy)
+pub struct Game { clock: playlet.Clock, x: f32, y: f32 }
+
+pub fn Game.new() -> Game { Game { clock: playlet.Clock.new(), x: 0.5, y: 0.5 } }
+
+impl playlet.App for Game {
+    fn frame(mut app: Game, mut stage: playlet.Stage) {
+        // The host has no shader yet, or has lost it.
+        if stage.fresh { stage.frame.shader(FILL, playlet.FILL_SHADER) }
+
+        let input = stage.input
+        let (right, down) = input.arrows(playlet.key.LEFT, playlet.key.RIGHT, playlet.key.UP, playlet.key.DOWN)
+        app.clock.advance(stage.dt)
+        while app.clock.step() {
+            app.x = (app.x + right * 0.6 * playlet.STEP).clamp(0.0, 1.0)
+            app.y = (app.y + down * 0.6 * playlet.STEP).clamp(0.0, 1.0)
+        }
+        if input.mouse.is_down(0) { app.go(input.mouse_x / stage.width, input.mouse_y / stage.height) }
+        for f in input.fingers { app.go(f.x / stage.width, f.y / stage.height) }
+
+        let size = stage.height / 8.0
+        let (left, top) = (app.x * stage.width - size / 2.0, app.y * stage.height - size / 2.0)
+        stage.frame.target(0, .Some(0x101018ff))
+        stage.frame.begin(FILL, [0, 0, 0, 0], .Mix)
+        stage.frame.quad(playlet.Quad { x: left, y: top, w: size, h: size }.tint(0xffcf5a, 1.0))
+    }
+}
+
+fn Game.go(mut game: Game, x: f32, y: f32) {
+    game.x = x
+    game.y = y
+}
+
+/// The page calls this.
+@export("playlet")
+pub fn entry(op: u32, handle: u64, data: [u8], mut out: [u8]) -> u64 {
+    playlet.web.serve<Game>({ => Game.new() }, op, handle, data, mut out)
+}
+
+test "the square goes to the right" {
+    let game = Game.new()
+    let stage = playlet.Stage.new()
+    stage.hear(.Down(playlet.key.RIGHT))
+    for _ in 0..30u64 { stage.run(mut game, 1.0 / 60.0) }
+    assert game.x > 0.7
+}

@@ -2,6 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+# Tests everything on each push and pull request, and puts the site on GitHub Pages from main.
+# Once, before the first run: Settings → Pages → Source: GitHub Actions.
 name: Check
 on:
   push:
@@ -12,11 +14,11 @@ permissions:
   contents: read
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   linux:
-    name: Tests, and the example in browsers
+    name: Tests, and the example and the site in browsers
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -34,8 +36,27 @@ jobs:
           echo "$RUNNER_TEMP/tools/blood" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/tools/binaryen/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch && blood check && blood test
-      - run: tools/build.sh web
+      - run: tools/build.sh site
       - run: xvfb-run -a node tools/web-test.mjs chromium firefox
+      - run: xvfb-run -a node tools/site-test.mjs chromium firefox
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+
+  deploy:
+    name: The site
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: linux
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
 
   windows:
     name: Tests, and the example in a window on Windows

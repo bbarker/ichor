@@ -1,0 +1,10 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// The first game of the guide on the site.
+Package {
+    name: "hello"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["playlet"] }
+    deps: [Dep { name: "playlet" }, Dep { name: "playlet.web" }]
+}

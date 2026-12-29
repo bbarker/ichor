@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The pieces of the guide</title>
+<style>canvas { position: fixed; inset: 0; width: 100%; height: 100%; }</style>
+<canvas tabindex="0" aria-label="A lantern in front of rings that move, and the words: Keep still."></canvas>
+<script type="module">
+  import { start } from "./playlet.js";
+  await start(document.querySelector("canvas"), "./guide.wasm", { prefix: "guide." });
+</script>
+</html>

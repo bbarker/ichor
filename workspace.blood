@@ -3,5 +3,5 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 Workspace {
-    members: ["engine", "web", "desktop", "panel", "example", "example/web", "example/desktop"]
+    members: ["engine", "web", "desktop", "panel", "example", "example/web", "example/desktop", "site/hello", "site/guide"]
 }

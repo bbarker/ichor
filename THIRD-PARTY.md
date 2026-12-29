@@ -10,6 +10,9 @@ It builds on ideas and work of others:
   states, buttons, and a fixed step with drawing in between. No code comes from it.
 - **[Concur for Blood](https://github.com/bbarker/concur-blood)** (MPL 2.0) makes the pages that
   `panel` draws. Its own `THIRD-PARTY.md` says what it comes from.
+- **[Open Mono](https://github.com/anomalyco/blood)**, the typeface of Blood's own site, by Anomaly
+  after Iosevka by Renzhi Li, is what the web site is set in. The files in `site/fonts` are unchanged
+  and under the [SIL Open Font License 1.1](site/fonts/OpenMono-OFL.txt).
 
 Programs for a window use these libraries, which are not part of this repository. Whoever ships them
 with a program has to add their licenses; `desktop/windows.ps1` does.

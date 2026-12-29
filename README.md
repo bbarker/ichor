@@ -65,6 +65,7 @@ tools/build.sh desktop && build/moths
 tools/build.sh web && python3 -m http.server -d build/web    # then open http://localhost:8000
 tools/t.sh                                                   # the tests
 node tools/web-test.mjs chromium firefox                     # plays in real browsers
+tools/build.sh site && node tools/site-test.mjs              # the web site, from `site/`
 ```
 
 ## Windows

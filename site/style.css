@@ -1,0 +1,64 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. If a copy of the MPL was not distributed with this
+   file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* The look of blood-lang.org: black, one red, and its typeface. */
+@font-face { font-family: "Open Mono"; src: url(fonts/openmono-kinky-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Open Mono"; src: url(fonts/openmono-brand-700.woff2) format("woff2"); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: "Open Mono Cond"; src: url(fonts/openmono-cond-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+:root {
+  color-scheme: dark light;
+  --mono: "Open Mono", "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --heading: "Open Mono Cond", var(--mono);
+  --paper: #0a0a0a; --ink: #e6e6e6; --strong: #ffffff; --soft: #a2a2a2; --line: #2e2e2e; --code: #171614;
+  --red: #dc1f3a; --stamp: #e8324c; --accent: #ff4258;
+  --comment: #8a8a8a; --string: #d1bc8c; --keyword: #ff4258; --number: #d1bc8c; --type: #a8a195;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --paper: #fafafa; --ink: #1c1c1c; --strong: #000000; --soft: #5c5c5c; --line: #d8d8d8; --code: #f0efed;
+    --accent: #c4142e;
+    --comment: #6a6a6a; --string: #75591a; --keyword: #c4142e; --number: #75591a; --type: #655e52;
+  }
+}
+::selection { background: var(--stamp); color: #0a0a0a; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 4rem; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.7 var(--mono); }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, strong { color: var(--strong); }
+h1, h2 { font-family: var(--heading); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; text-wrap: balance; }
+h1 { font-size: 2.6rem; line-height: 1.15; margin: 2.5rem 0 .6rem; }
+h2 { font-size: 1.45rem; line-height: 1.25; margin: 3.2rem 0 .5rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.08rem; margin: 2.2rem 0 .4rem; }
+code, pre { font-family: var(--mono); font-size: .94em; }
+:not(pre) > code { background: var(--code); padding: .1em .3em; overflow-wrap: anywhere; }
+pre { background: var(--code); padding: .9rem 1.2rem; overflow-x: auto; line-height: 1.6; tab-size: 4; }
+pre code { font-size: 1em; }
+.comment { color: var(--comment); } .string { color: var(--string); } .keyword { color: var(--keyword); } .number { color: var(--number); } .type { color: var(--type); }
+.file { margin: 1.4rem 0 -.6rem; font-size: .85rem; color: var(--soft); }
+li { margin: .3rem 0; }
+
+.top { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; align-items: baseline; padding: .7rem max(1rem, calc(50vw - 22rem)); background: var(--paper); border-bottom: 1px solid var(--line); }
+.brand { font: 500 1.25rem var(--heading); letter-spacing: .04em; text-transform: uppercase; color: var(--strong); text-decoration: none; }
+.brand span { background: var(--stamp); color: #0a0a0a; padding: .05em .35em; border-radius: 2px; }
+.top nav { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; font-size: .9rem; letter-spacing: .04em; text-transform: uppercase; }
+.top nav a { color: var(--soft); text-decoration: none; border-bottom: 1px solid var(--soft); }
+.top nav a:hover { color: var(--strong); }
+main { max-width: 46rem; margin: 0 auto; padding: 0 1rem 4rem; }
+.lead { font-size: 1.1rem; color: var(--soft); margin: 0 0 1.5rem; }
+
+/* A program that starts when somebody asks for it: it takes the keys and the wheel. */
+.play { margin: 1.5rem 0; }
+.play .screen { position: relative; aspect-ratio: 16 / 9; background: #101018 center / cover; border: 1px solid var(--line); }
+.play iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.play button { font: 700 1rem var(--mono); text-transform: uppercase; padding: .55em 1.2em; border: 0; border-radius: 2px; background: var(--stamp); color: #0a0a0a; cursor: pointer; }
+.play button:hover { background: #ff5a70; }
+.play .screen button { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.play figcaption { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; margin-top: .5rem; font-size: .88rem; color: var(--soft); }
+.play figcaption span { flex: 1; }
+.play figcaption button { font-size: .8rem; padding: .3em .8em; }
+
+footer { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 3rem; border-top: 1px solid var(--line); font-size: .85rem; color: var(--soft); }

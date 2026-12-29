@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Builds the example: `tools/build.sh [desktop] [web]`, or both. The results are build/moths and build/web/.
+# `tools/build.sh site` builds the web site into build/site/, which has the example too.
 set -e
 cd "$(dirname "$0")/.."
 . tools/env.sh
@@ -17,5 +18,6 @@ for what in ${@:-desktop web}; do
       "${WASM_OPT:-wasm-opt}" --all-features -O4 build/web/moths.wasm -o build/web/moths.wasm
       cp web/playlet.js example/web/index.html build/web/
       ls -l build/web/moths.wasm | awk '{print $5 " bytes of wasm"}' ;;
+    site) tools/build.sh web && node tools/build-site.mjs ;;
   esac
 done

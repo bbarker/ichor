@@ -1,0 +1,11 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/// The pieces of code that the site's guide shows. They are here so that they are checked and tested.
+Package {
+    name: "guide"
+    version: "0.1.0"
+    deps: [Dep { name: "playlet" }, Dep { name: "playlet.web" }]
+    caps: []
+    ffi: Ffi { symbols: ["playlet"] }
+}

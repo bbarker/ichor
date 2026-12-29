@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlet · a small game engine for Blood</title>
+<meta name="description" content="A small game engine for the Blood language. The same code runs in a browser and in a window on Linux and Windows. With a guide, and an example to play.">
+<meta property="og:title" content="Playlet · a small game engine for Blood">
+<meta property="og:description" content="The same code runs in a browser and in a window on Linux and Windows.">
+<meta property="og:image" content="https://playlet.bloodpkgs.org/moths.png">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="./">Playlet <span>for Blood</span></a>
+<nav aria-label="Site"><a href="#your-first-game">Guide</a><a href="https://github.com/bbarker/playlet">Source</a></nav>
+</header>
+<main>
+<h1>Playlet</h1>
+<p class="lead">A small game engine for <a href="https://github.com/anomalyco/blood">Blood</a>. A game is one type with one function, <code>frame</code>. The same code runs in a browser, and in a window on Linux and Windows.</p>
+
+<figure class="play" data-src="moths/" data-title="Moths">
+<div class="screen" style="background-image: url(moths.png)"><button type="button">Play Moths</button></div>
+<figcaption><span>Moths, the example: about 250 lines. <a href="moths/">Open it in a page of its own</a>, or <a href="https://github.com/bbarker/playlet/blob/main/example/moths.blood">read its source</a>.</span></figcaption>
+</figure>
+
+<ul>
+<li><strong>Pictures, letters, sounds and glows</strong> need no files. You can write them in your code.</li>
+<li><strong>Shaders of your own</strong> are in GLSL ES 3.00, and are the same on every system.</li>
+<li><strong>Keys, mouse, gamepad and fingers</strong> come to the game in the same way everywhere.</li>
+<li><strong>A clock with fixed steps</strong> and random numbers from a seed make every run repeatable.</li>
+<li><strong>Tests</strong> play the game without a screen, with <code>blood test</code>.</li>
+</ul>
+<p>Playlet is young, and names may still change. It is for games in two dimensions. It has no physics, no scenes and no editor.</p>
+
+<h2 id="your-first-game">Your first game</h2>
+<p>You need Blood 0.0.25, Clang and lld. The commands here are for Linux, and should be the same on macOS. These make a project and add two packages: the engine, and the part that runs a game in a browser.</p>
+<pre tabindex="0"><code>blood new hello &amp;&amp; cd hello
+blood pkg add https://github.com/bbarker/playlet --path engine --name playlet --branch main
+blood pkg add https://github.com/bbarker/playlet --path web --name playlet.web --branch main</code></pre>
+<p>In <code>package.blood</code>, put this line in place of the one with <code>entry</code>. It lets the page call your game.</p>
+<pre tabindex="0"><code><!--code:text:    ffi: Ffi { symbols: ["playlet"] }--></code></pre>
+<p>This is the whole game. It replaces what is in <code>main.blood</code>.</p>
+<p class="file">main.blood</p>
+<pre tabindex="0"><code><!--code:hello/main.blood--></code></pre>
+<p>The page needs a canvas, and <code>playlet.js</code>, which comes with the package.</p>
+<p class="file">index.html</p>
+<pre tabindex="0"><code><!--code:hello/index.html--></code></pre>
+<p>Test it, build it, and open <a href="http://localhost:8000">localhost:8000</a>.</p>
+<pre tabindex="0"><code>blood test
+blood build hello --emit cdylib --target wasm32-unknown-unknown --opt 3 -o hello.wasm
+install -m 644 "$(blood pkg info playlet.web | sed -n 's/.*cached: //p')/playlet.js" .
+python3 -m http.server</code></pre>
+<figure class="play" data-src="hello/" data-title="Your first game">
+<div class="screen"><button type="button">Run it</button></div>
+<figcaption><span>The same files, built for this page. Use the arrow keys, the mouse or a finger.</span></figcaption>
+</figure>
+
+<h2 id="the-parts">The parts</h2>
+<p>The host calls <code>frame</code> each time the screen is drawn again. The <code>stage</code> has everything that comes in: <code>input</code>, the size of the window, and <code>dt</code>, the seconds since the last frame. What you put into <code>stage.frame</code> is what the player sees and hears.</p>
+
+<h3 id="time">Time</h3>
+<p>Screens are redrawn 60 times a second, or 144, or whenever they can. <code>playlet.Clock</code> turns that into 64 equal steps a second, so that a game goes the same everywhere. Draw things between their last two places, and they move smoothly.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#clock--></code></pre>
+
+<h3 id="input">Input</h3>
+<p><code>key</code> says whether a key is down, and <code>hit</code> whether it went down in this frame. Keys go by their place on the keyboard, so WASD is in the same spot on a French one.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#input--></code></pre>
+
+<h3 id="pictures">Pictures and letters</h3>
+<p>A picture can be text, with a letter for each pixel. Lines that end in <code>|</code> are half of a picture, and the other half is its mirror image.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#art--></code></pre>
+<p>Pictures share a texture, the atlas. The letters have one too. Call <code>load</code> when <code>stage.fresh</code> is true: at the start, and when a browser has lost its graphics.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#atlas--></code></pre>
+
+<h3 id="shaders">Shaders</h3>
+<p>Everything on the screen is a rectangle that a shader fills. Playlet brings shaders for pictures, letters, glows and plain rectangles. In your own, <code>at</code> goes from 0 to 1 across the rectangle, <code>color</code> is its tint, and <code>u[1]</code> to <code>u[15]</code> are numbers that you set.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#shader--></code></pre>
+
+<h3 id="sounds">Sounds</h3>
+<p>Sounds are made of tones when the game starts. A tone can also slide, wobble, or be noise.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#sound--></code></pre>
+<figure class="play" data-src="guide/" data-title="The pieces of this guide">
+<div class="screen"><button type="button">Run these pieces</button></div>
+<figcaption><span>The picture, the letters, the shader and the sound from above. Click for the sound.</span></figcaption>
+</figure>
+
+<h3 id="many-things">Many things at once</h3>
+<p><code>Entities</code> gives each thing in the game a name of its own. Each kind of part has a <code>Store</code>, and a thing can have any of them. If you know <a href="https://bevyengine.org">Bevy</a>, these are its entities and components, but your world is a plain struct.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#world--></code></pre>
+<p>There are also <code>Messages</code>, which each reader sees once, <code>State</code> for title screens and menus, and <code>Timer</code>.</p>
+
+<h3 id="saving">Saving</h3>
+<p>The host keeps texts for you: in the browser's storage, or in a file on a computer.</p>
+<pre tabindex="0"><code><!--code:guide/guide.blood#save--></code></pre>
+
+<h2 id="in-a-window">In a window</h2>
+<p>The game stays as it is, and gets a second host. This is all of the one for Moths:</p>
+<p class="file">example/desktop/main.blood</p>
+<pre tabindex="0"><code><!--code:../example/desktop/main.blood--></code></pre>
+<p><code>playlet.desktop</code> uses SDL 3 and OpenGL ES 3. The <a href="https://github.com/bbarker/playlet#readme">README</a> says how to build for Linux and Windows, and <a href="https://github.com/bbarker/playlet/tree/main/example"><code>example</code></a> shows how to lay out a game with both hosts.</p>
+<p>A script can play such a program, without anyone at the keys and without a display. That is useful for tests and for screenshots.</p>
+<pre tabindex="0"><code>printf 'wait 5\ntap Enter\nwait 300\nshot night.png\nquit\n' &gt; script.txt
+SDL_VIDEODRIVER=offscreen build/moths --script script.txt --saves build/saves --size 960x540</code></pre>
+
+<h2 id="menus">Menus</h2>
+<p><code>playlet.panel</code> draws pages made with <a href="https://concur.bloodpkgs.org/">Concur</a> in the engine's letters, in front of the game. Use it for menus, settings and longer texts.</p>
+
+<h2 id="licence">Licence</h2>
+<p>Playlet is under the <a href="https://github.com/bbarker/playlet/blob/main/LICENSE">MPL 2.0</a>. You can use it in games of any kind, also closed ones. If you change its files and give the result to others, those files stay open.</p>
+</main>
+<footer>Questions and faults: <a href="https://github.com/bbarker/playlet/issues">open an issue</a>. What comes from others is in the <a href="licences.txt">licences</a>.</footer>
+<script type="module">
+  // The programs take the keys and the wheel, so each starts only when somebody asks for it.
+  for (const figure of document.querySelectorAll(".play")) {
+    const screen = figure.querySelector(".screen"), start = screen.querySelector("button");
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.textContent = "Stop";
+    start.onclick = () => {
+      const frame = document.createElement("iframe");
+      frame.title = figure.dataset.title;
+      frame.allow = "autoplay; gamepad";
+      frame.src = figure.dataset.src;
+      frame.onload = () => frame.contentWindow.focus();
+      screen.replaceChildren(frame);
+      figure.querySelector("figcaption").append(stop);
+    };
+    stop.onclick = () => { screen.replaceChildren(start); stop.remove(); start.focus(); };
+  }
+</script>
+</body>
+</html>
