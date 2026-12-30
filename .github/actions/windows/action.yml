@@ -14,8 +14,8 @@ runs:
   steps:
     - shell: pwsh
       env:
-        BLOOD: 0.0.26
-        BLOOD_SHA256: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+        BLOOD: 0.0.28
+        BLOOD_SHA256: 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
         HERE: ${{ github.action_path }}
       run: |
         $ErrorActionPreference = 'Stop'

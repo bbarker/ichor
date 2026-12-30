@@ -3,9 +3,9 @@ Lock {
     LockedDep {
       name: "concur"
       url: "https://github.com/bbarker/concur-blood.git"
-      version: "0.1.6"
-      commit: "67aceb3a7668f1ba4aae416ffaf48333ecdd38c7"
-      hash: "blake3:42f4810be25da631b5f76a723f21e8bc6caa4509439f4a531190159f5ceffc6a"
+      version: "0.1.10"
+      commit: "852a8f6e9dbb05cf47d499cc3bdd2949d9cfa2d2"
+      hash: "blake3:f349561f6614ec397ae044f281a061309df2e93e22d92181dc5a1773ef118bfe"
       path: "concur"
     }
   ]

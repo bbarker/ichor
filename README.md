@@ -58,7 +58,7 @@ where Blood keeps the package.
 
 ## Try the example
 
-You need Blood 0.0.26. `nix develop` brings the rest; without Nix, install Clang, lld, SDL 3, a library
+You need Blood 0.0.28. `nix develop` brings the rest; without Nix, install Clang, lld, SDL 3, a library
 for OpenGL ES 3 (`GLESv2`), Binaryen (`wasm-opt`) for the browser, and Node.js for its tests.
 
 ```sh
